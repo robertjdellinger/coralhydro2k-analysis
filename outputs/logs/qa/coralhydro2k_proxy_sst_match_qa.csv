@@ -1,0 +1,4 @@
+check,status,detail
+coordinates_valid,pass,Nearest ERSSTv5 grid cells were assigned from record coordinates.
+time_overlap_positive,pass,At least one Sr/Ca record overlaps the Walter et al. 1950-2020 SST diagnostic interval.
+ersstv5_raw_file_present,pass,ERSSTv5 NetCDF is required before extracting SST values for calibration.

@@ -1,0 +1,5 @@
+---
+triple:          'arm64-apple-darwin'
+binary-path:     '/Users/rjdellinger/Downloads/FINAL_PROJECT/outputs/logs/qa/pytensor-cache/compiledir_macOS-26.3-arm64-arm-64bit-Mach-O-arm-3.13.7-64/lazylinker_ext/lazylinker_ext.so'
+relocations:     []
+...

@@ -1,0 +1,3 @@
+workflow_component,status,source_basis,required_next_step
+coralhydro2k_proxy_srca_sst_calibration,canonical_proxy_workflow,Walter et al. 2022 NOAA/NCEI CoralHydro2k proxy database,Use data/raw/coralhydro2k_proxy and processed proxy inventory outputs.
+coralhydro2k_seawater_d18o_salinity_context,supporting_context_only,Atwood et al. 2026 CoralHydro2k Seawater d18O Database,"Use only for d18Osw, salinity, and hydrologic context; do not treat as coral Sr/Ca proxy records."

@@ -1,0 +1,6 @@
+documentation_item,why_it_matters,path,exists
+Raw NOAA CSV columns audited,Shows exactly which source fields were available in the downloaded CSV.,/Users/rjdellinger/Downloads/FINAL_PROJECT/outputs/tables/coralhydro2k_raw_column_audit.csv,TRUE
+NOAA text/template metadata retained,Documents dataset-level metadata and NOAA use guidance.,/Users/rjdellinger/Downloads/FINAL_PROJECT/data/metadata/coralhydro2k_seawater/pages_coralhydro2k_seawater_d18o_v1_0_0_noaa_template.txt,TRUE
+ESSD metadata-field table retained,Documents required and optional metadata fields and QC levels.,/Users/rjdellinger/Downloads/FINAL_PROJECT/data/metadata/coralhydro2k_seawater/essd_table_1_metadata_fields.xlsx,TRUE
+ESSD controlled-vocabulary table retained,Documents standardized vocabulary choices for selected fields.,/Users/rjdellinger/Downloads/FINAL_PROJECT/data/metadata/coralhydro2k_seawater/essd_table_2_controlled_vocabularies.xlsx,TRUE
+ESSD supplement retained,Documents data-use policies for underlying sources.,/Users/rjdellinger/Downloads/FINAL_PROJECT/data/metadata/coralhydro2k_seawater/essd_18_1921_2026_supplement_data_use_policies.pdf,TRUE

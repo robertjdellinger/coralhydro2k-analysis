@@ -1,0 +1,290 @@
+---
+title: "Project Setup for CoralHydro2k Analysis"
+subtitle: "Reproducible environment, directory structure, and citation setup"
+author:
+  - name: "Robert J. Dellinger"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    toc_float: true
+    number_sections: false
+    code_folding: show
+    theme: lumen
+    highlight: tango
+    df_print: paged
+    self_contained: true
+
+bibliography: ../references/citation.bib
+link-citations: true
+
+knit: >
+  (function(input_file, encoding) {
+    rmarkdown::render(
+      input = input_file,
+      encoding = encoding,
+      output_dir = here::here("outputs", "reports")
+    )
+  })
+---
+
+```{r setup, echo=FALSE}
+# Set default chunk behavior for the rendered report.
+# Code is shown for transparency, while routine messages and warnings are hidden.
+knitr::opts_chunk$set(
+  echo = TRUE,
+  message = FALSE,
+  warning = FALSE
+)
+```
+
+# Purpose
+
+This document prepares a reproducible project environment for analyzing relationships between seawater $\delta^{18}$O and salinity using the PAGES CoralHydro2k Seawater $\delta^{18}$O Database version 1.0.0 [@atwood2026pagescoralhydro2kseawaterdata]. The database is described in the peer-reviewed Earth System Science Data article by Atwood et al. [-@atwood2026pagescoralhydro2kseawater].
+
+This setup file does not download, clean, or analyze the dataset. Instead, it prepares the folder structure, checks required R packages, documents citation expectations, loads project helper functions, and records the computational environment. Separating setup from data download and analysis makes the workflow easier to inspect, rerun, debug, and share publicly.
+
+# Research context
+
+Seawater $\delta^{18}$O is widely used in oceanography and paleoclimatology because it records hydrologic and oceanographic processes, including evaporation, precipitation, freshwater input, water-mass mixing, and ocean-atmosphere exchange. Salinity responds to many of the same processes, so paired seawater $\delta^{18}$O and salinity observations can help characterize regional hydrologic balance and ocean mixing.
+
+The $\delta^{18}$O-salinity relationship is not globally constant. It can vary by ocean basin, latitude, depth, water mass, season, and sampling context. For that reason, this repository begins with a minimal reproducible workflow rather than a final scientific interpretation. Later analysis scripts should add explicit scientific filters and justify those choices based on the research question.
+
+# Data source
+
+The authoritative source for this supporting seawater workflow is the NOAA/NCEI Paleoclimatology archive page for the PAGES CoralHydro2k Seawater $\delta^{18}$O Database.
+
+This workflow uses the NOAA/NCEI CSV version of the PAGES CoralHydro2k Seawater $\delta^{18}$O Database. It is separate from the Walter et al. CoralHydro2k Common Era coral $\delta^{18}$O and Sr/Ca proxy database, which is the canonical source for Sr/Ca-SST calibration in this repository. This supporting seawater workflow does not require the `lipdR` or `geoChronR` packages. Its local source files are the NOAA seawater CSV data table and the NOAA template or metadata file.
+
+# Workflow overview
+
+This setup document does four things.
+
+First, it checks that the required R packages are installed. Second, it anchors file paths to the project root using `here::here()`. Third, it sources helper scripts from the project-level `R/` folder. Fourth, it creates the expected folders for raw data, metadata, processed files, figures, tables, reports, references, and documentation.
+
+The expected project structure is:
+
+```text
+coralhydro2k-isotope-analysis/
+├── R/
+│   ├── paths.R
+│   ├── download.R
+│   └── process_seawater_data.R
+├── notebooks/
+│   ├── 00_setup.Rmd
+│   ├── 01_downloading_isotope_data.Rmd
+│   ├── 02_processing_seawater_isotope_data.Rmd
+│   ├── 03_proxy_database_acquisition_inventory.Rmd
+│   ├── 04_record_level_calibration_screening.Rmd
+│   ├── 05_srca_sst_calibration_workflow.Rmd
+│   ├── 06_coral_proxy_sst_calibration_summary.Rmd
+│   ├── 07_srca_sst_calibration_reconstruction.Rmd
+│   └── 08_missing_observations_annual_sst_replica_figures.Rmd
+├── references/
+│   └── citation.bib
+├── data/
+│   ├── raw/
+│   ├── metadata/
+│   └── processed/
+├── outputs/
+│   ├── figures/
+│   ├── tables/
+│   └── reports/
+└── docs/
+```
+
+# Package setup
+
+This chunk checks whether required R packages are installed. It does not install packages automatically because public workflows should not modify a user's R library without explicit permission.
+
+```{r packages}
+# Packages required for setup, paths, download, metadata parsing, data cleaning, and plotting.
+required_packages <- c(
+  "dplyr",
+  "ggplot2",
+  "here",
+  "jsonlite",
+  "readr",
+  "tibble"
+)
+
+# Identify packages that are not installed.
+missing_packages <- required_packages[
+  !vapply(required_packages, requireNamespace, logical(1), quietly = TRUE)
+]
+
+# Stop with clear instructions if any packages are missing.
+if (length(missing_packages) > 0) {
+  stop(
+    "Install the following required packages before continuing:\n",
+    paste0("install.packages(c(", paste(shQuote(missing_packages), collapse = ", "), "))"),
+    call. = FALSE
+  )
+}
+
+# Load packages after confirming they are available.
+invisible(lapply(required_packages, library, character.only = TRUE))
+```
+
+# Establish the project root
+
+This workflow uses `here::here()` so file paths are anchored to the project root rather than the temporary directory used by `rmarkdown::render()`. This setup file is stored in `notebooks/`, so `here::i_am("notebooks/00_setup.Rmd")` is used to locate the project root reliably.
+
+```{r establish-project-root}
+# Anchor here to the project root using the location of this notebook.
+here::i_am("notebooks/00_setup.Rmd")
+
+# Print the project root detected by here.
+here::here()
+```
+
+# Load helper scripts
+
+The workflow uses three helper scripts. `R/paths.R` defines project folders and file paths. `R/download.R` handles NOAA metadata and source-file downloads. `R/process_seawater_data.R` handles minimal data preparation for the $\delta^{18}$O-salinity example.
+
+```{r load-helper-scripts}
+# Define helper script paths from the project root.
+helper_files <- c(
+  here::here("R", "paths.R"),
+  here::here("R", "download.R"),
+  here::here("R", "process_seawater_data.R")
+)
+
+# Print the helper paths so users can see where R is looking.
+helper_files
+
+# Check that all helper scripts exist before sourcing them.
+missing_helper_files <- helper_files[!file.exists(helper_files)]
+
+if (length(missing_helper_files) > 0) {
+  stop(
+    "One or more required helper scripts are missing:\n",
+    paste(missing_helper_files, collapse = "\n"),
+    "\n\nProject root detected by here:\n",
+    here::here(),
+    "\n\nFiles visible from the project root:\n",
+    paste(list.files(here::here(), recursive = FALSE), collapse = "\n"),
+    "\n\nFiles visible in the project-level R/ folder:\n",
+    if (dir.exists(here::here("R"))) {
+      paste(list.files(here::here("R"), recursive = TRUE), collapse = "\n")
+    } else {
+      "R/ folder does not exist at the project root"
+    },
+    call. = FALSE
+  )
+}
+
+# Source all helper scripts.
+invisible(lapply(helper_files, source))
+
+# Confirm that key functions from R/paths.R are available.
+stopifnot(exists("create_project_directories"))
+stopifnot(exists("get_project_paths"))
+```
+
+# Create project directories
+
+This chunk creates the directories used by the workflow. Raw source files, source metadata, processed data, figures, tables, reports, references, and documentation are stored separately to preserve data provenance and prevent raw files from being overwritten by derived products.
+
+```{r create-directories}
+# Create all required directories.
+create_project_directories()
+
+# Load centralized project paths.
+paths <- get_project_paths()
+
+# Print paths so users can see where files will be written.
+str(paths)
+```
+
+# Ignored files
+
+Raw downloads and derived outputs should usually not be committed to GitHub. The repository should contain code and documentation that allow another user to reproduce those files.
+
+```{r gitignore-recommendations}
+gitignore_lines <- c(
+  "data/raw/",
+  "data/processed/",
+  "outputs/figures/",
+  "outputs/tables/",
+  "outputs/reports/",
+  "*.html",
+  ".Rhistory",
+  ".RData",
+  ".Rproj.user/"
+)
+
+cat(paste(gitignore_lines, collapse = "\n"))
+```
+
+# Setup check
+
+This check confirms that all expected project directories exist.
+
+```{r setup-check}
+expected_directories <- c(
+  paths$raw_dir,
+  paths$metadata_dir,
+  paths$processed_dir,
+  paths$figures_dir,
+  paths$tables_dir,
+  paths$reports_dir,
+  paths$docs_dir,
+  paths$references_dir
+)
+
+directory_check <- tibble::tibble(
+  path = expected_directories,
+  exists = dir.exists(expected_directories)
+)
+
+directory_check
+
+if (any(!directory_check$exists)) {
+  stop("One or more required project directories are missing.", call. = FALSE)
+}
+```
+
+# Reproducibility information
+
+This section records the R version, operating system, package versions, and render date. The first table records core R and system information. The second table records versions for the packages explicitly used by this workflow. The final `sessionInfo()` output provides the full R session record for debugging and reproducibility.
+
+```{r r-environment}
+# Record core R and system information.
+r_environment <- tibble::tibble(
+  item = c(
+    "R version",
+    "Platform",
+    "Operating system",
+    "Time zone",
+    "Render date"
+  ),
+  value = c(
+    R.version.string,
+    R.version$platform,
+    paste(Sys.info()[["sysname"]], Sys.info()[["release"]]),
+    Sys.timezone(),
+    as.character(Sys.Date())
+  )
+)
+
+r_environment
+```
+
+```{r package-versions}
+# Record versions for the packages explicitly used by this workflow.
+package_versions <- tibble::tibble(
+  package = required_packages,
+  version = vapply(
+    required_packages,
+    function(pkg) as.character(utils::packageVersion(pkg)),
+    character(1)
+  )
+)
+
+package_versions
+```
+
+# References

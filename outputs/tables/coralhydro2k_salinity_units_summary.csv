@@ -1,0 +1,6 @@
+salinity_units,salinity_units_clean,has_standard_salinity_units,n
+PSU,practical_salinity,TRUE,13671
+PSS-78,practical_salinity,TRUE,1306
+PPT,PPT,FALSE,627
+NA,NA,NA,483
+g/L,G/L,FALSE,9

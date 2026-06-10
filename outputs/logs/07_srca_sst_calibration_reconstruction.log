@@ -1,0 +1,54 @@
+
+
+processing file: 07_srca_sst_calibration_reconstruction.Rmd
+1/51                                
+2/51 [setup]                        
+3/51                                
+4/51 [load-packages]                
+5/51                                
+6/51 [proxy-paths]                  
+7/51                                
+8/51 [record-class-counts]          
+9/51                                
+10/51 [srca-candidate-counts]        
+11/51                                
+12/51 [load-calibration-dataset]     
+13/51                                
+14/51 [calibration-site-map]         
+15/51                                
+16/51 [example-record-timeseries]    
+17/51                                
+18/51 [example-record-scatter]       
+19/51                                
+20/51 [ols-summary]                  
+21/51                                
+22/51 [ols-slope-distribution]       
+23/51                                
+24/51 [ols-table-preview]            
+25/51                                
+26/51 [wls-summary]                  
+27/51                                
+28/51 [bayesian-summary]             
+Error in `dplyr::summarise()`:
+ℹ In argument: `total_divergences = sum(divergence_count, na.rm =
+  TRUE)`.
+Caused by error in `sum()`:
+! invalid 'type' (character) of argument
+Backtrace:
+     ▆
+  1. ├─dplyr::summarise(...)
+  2. ├─dplyr:::summarise.data.frame(...)
+  3. │ └─dplyr:::summarise_cols(.data, dplyr_quosures(...), by, "summarise")
+  4. │   ├─base::withCallingHandlers(...)
+  5. │   └─dplyr:::map(quosures, summarise_eval_one, mask = mask)
+  6. │     └─base::lapply(.x, .f, ...)
+  7. │       └─dplyr (local) FUN(X[[i]], ...)
+  8. │         └─mask$eval_all_summarise(quo)
+  9. │           └─dplyr (local) eval()
+ 10. └─base::.handleSimpleError(...)
+ 11.   └─dplyr (local) h(simpleError(msg, call))
+ 12.     └─dplyr (local) handler(cnd)
+ 13.       └─rlang::abort(message, class = error_class, parent = parent, call = error_call)
+
+Quitting from 07_srca_sst_calibration_reconstruction.Rmd:523-538 [bayesian-summary]
+Execution halted

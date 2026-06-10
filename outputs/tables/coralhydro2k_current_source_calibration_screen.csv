@@ -1,0 +1,5 @@
+workflow_component,status,n_records,current_source_basis,blocker,required_next_step
+direct_coral_srca_sst_calibration,supported_by_canonical_proxy_source,100,Walter et al. 2022 NOAA/NCEI CoralHydro2k proxy database v1.0.0,,"Download ERSSTv6, align Sr/Ca records to SST, and fit record-level calibration models."
+paired_coral_srca_d18o_interpretation,supported_by_canonical_proxy_source,54,Walter et al. 2022 NOAA/NCEI CoralHydro2k proxy database v1.0.0,,Use Sr/Ca for SST and preserve coral d18O for hydrologic or proxy-system interpretation.
+coral_d18o_only_direct_sst_calibration,not_supported_by_proxy_interpretation_rules,79,Walter et al. 2022 NOAA/NCEI CoralHydro2k proxy database v1.0.0,Coral d18O reflects temperature and seawater d18O and is not treated as a pure SST proxy.,"Use paired Sr/Ca, d18Osw, salinity, or isotope-enabled model constraints before separating temperature and hydrology."
+seawater_d18o_salinity_relationship,supporting_context_only,0,Atwood et al. 2026 CoralHydro2k Seawater d18O Database,,"Use the seawater workflow only for d18Osw, salinity, and hydrologic context."

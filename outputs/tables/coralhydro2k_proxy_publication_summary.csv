@@ -1,0 +1,18 @@
+metric,value,status,interpretation
+paired_srca_d18o_records,54.0,source_check,Published paired Sr/Ca-d18O proxy records in the canonical CoralHydro2k inventory.
+srca_only_records,46.0,source_check,Published unpaired Sr/Ca proxy records in the canonical CoralHydro2k inventory.
+d18o_only_records,79.0,source_check,Coral d18O-only records are not direct SST calibration records in this workflow.
+candidate_calibration_records,89.0,screening,Sr/Ca-bearing records matched to ERSSTv6 before model-quality filtering.
+ols_calibration_records,82.0,screening,Records passing the negative Sr/Ca-SST diagnostic and OLS fitting step.
+wls_calibration_records,5.0,documented_uncertainty_only,WLS is limited to records with documented uncertainty inputs; none are invented.
+bayesian_fit_records,0.0,diagnostic_gate,Record-level PyMC calibrations fit with standardized ERSSTv6 predictors.
+bayesian_diagnostic_pass_records,0.0,pass,"Rows passing divergences, Rhat, bulk ESS, and tail ESS criteria."
+bayesian_total_divergences,0.0,pass,Total NUTS divergences across retained Bayesian calibration rows.
+bayesian_max_rhat,,review,Maximum Rhat across Bayesian calibration parameters.
+bayesian_min_bulk_ess,,review,Minimum bulk effective sample size across Bayesian calibration parameters.
+bayesian_min_tail_ess,,review,Minimum tail effective sample size across Bayesian calibration parameters.
+reconstruction_screen_pass_records,0.0,pass,Records passing the local ERSSTv6 posterior-SST inversion screen.
+reconstruction_screen_failed_records,0.0,excluded,Clean-sampler records excluded because posterior SST inversion was unstable or outside the local SST context.
+final_reconstruction_records,0.0,final_screened,Records included in posterior SST ensemble outputs after all gates.
+reconstruction_summary_records,0.0,pass,Rows written to the final reconstruction summary table.
+qa_checks_passed,8.0,review,Calibration QA checks passing in the current run.

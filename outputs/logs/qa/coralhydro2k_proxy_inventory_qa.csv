@@ -1,0 +1,6 @@
+check,status,expected,observed,detail
+paired_srca_d18o_count,pass,54,54,Walter et al. report 54 paired Sr/Ca-d18O records.
+unpaired_proxy_count,pass,125,125,Walter et al. report 125 unpaired Sr/Ca or d18O records.
+srca_only_count,pass,46,46,Expected count is derived from 125 unpaired records minus 79 d18O-only records.
+d18o_only_count,pass,79,79,Expected count is the Walter et al. d18O-only unpaired count.
+d18o_direct_sst_gate,pass,0,0,Coral d18O-only records must not be flagged for direct SST calibration.

@@ -1,0 +1,8 @@
+package,required_for,available,version,status
+numpy,core_workflow,True,2.4.4,pass
+pandas,core_workflow,True,3.0.3,pass
+xarray,core_workflow,True,2026.4.0,pass
+statsmodels,optional_enhancement,True,0.14.6,pass
+matplotlib,optional_enhancement,True,3.10.9,pass
+pymc,bayesian_calibration,False,,missing_required
+arviz,bayesian_calibration,False,,missing_required

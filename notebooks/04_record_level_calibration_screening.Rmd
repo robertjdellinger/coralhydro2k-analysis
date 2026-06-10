@@ -1,0 +1,148 @@
+---
+title: "CoralHydro2k Record-Level Calibration Screening"
+subtitle: "Compatibility screen for proxy classes, seawater-support context, and direct-SST eligibility gates"
+author:
+  - name: "Robert J. Dellinger"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    toc_float: true
+    number_sections: false
+    code_folding: show
+    theme: lumen
+    highlight: tango
+    df_print: paged
+    self_contained: true
+bibliography: ../references/citation.bib
+link-citations: true
+knit: >
+  (function(input_file, encoding) {
+    project_root <- normalizePath(file.path(dirname(input_file), ".."), mustWork = TRUE)
+    report_dir <- file.path(project_root, "outputs", "reports")
+    dir.create(report_dir, recursive = TRUE, showWarnings = FALSE)
+
+    rmarkdown::render(
+      input = input_file,
+      encoding = encoding,
+      output_dir = report_dir
+    )
+  })
+---
+
+```{r setup, echo=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  message = FALSE,
+  warning = FALSE
+)
+```
+
+
+## Objective
+
+Provide a compatibility screen for the repository after the workflow was re-centered on the Walter et al. CoralHydro2k proxy database. The canonical proxy workflow is implemented in notebooks 03 and 05; this notebook reads the generated proxy outputs and the seawater-support screen.
+
+## Source
+
+Canonical source: Walter et al. (2022) NOAA/NCEI CoralHydro2k proxy database, DOI `10.25921/yp94-v135`, described by Walter et al. (2023), DOI `10.5194/essd-15-2081-2023`.
+
+Supporting source: Atwood et al. (2026) CoralHydro2k Seawater d18O Database. This source is retained for d18Osw and salinity context only.
+
+## Source Documentation and Information
+
+Walter et al. report 54 paired Sr/Ca-d18O records and 125 unpaired Sr/Ca or d18O records. The proxy inventory QA log checks those source-documented counts. Coral d18O-only records are not flagged for direct SST calibration.
+
+## Methods
+
+This notebook does not rebuild the inventory. It reads existing outputs from the proxy workflow, summarizes the record classes, and confirms that the seawater database is documented as supporting context rather than the active proxy source.
+
+## Setup and Load Packages
+
+Load pandas and project paths.
+
+```{python python-6}
+from pathlib import Path
+import sys
+
+import pandas as pd
+
+PROJECT_ROOT = Path.cwd().resolve()
+if PROJECT_ROOT.name == "notebooks":
+    PROJECT_ROOT = PROJECT_ROOT.parent
+
+sys.path.insert(0, str(PROJECT_ROOT / "notebooks" / "lib"))
+
+from coralhydro2k_calibration import get_project_paths  # noqa: E402
+
+paths = get_project_paths(PROJECT_ROOT)
+```
+
+## Validation
+
+Confirm that the proxy inventory workflow has already been run.
+
+```{python python-8}
+required_outputs = [
+    paths.proxy_inventory_csv,
+    paths.proxy_classification_csv,
+    paths.proxy_inventory_qa_csv,
+    paths.seawater_support_screen_csv,
+]
+missing = [str(path) for path in required_outputs if not path.exists()]
+if missing:
+    raise FileNotFoundError(f"Run notebook 03 or the proxy inventory CLI before this screen: {missing}")
+```
+
+## Importing Data
+
+Read the proxy classification, inventory QA, and seawater support screen.
+
+```{python python-10}
+classification = pd.read_csv(paths.proxy_classification_csv)
+inventory_qa = pd.read_csv(paths.proxy_inventory_qa_csv)
+support_screen = pd.read_csv(paths.seawater_support_screen_csv)
+```
+
+## Processing Data
+
+Summarize record classes and support-screen statuses.
+
+```{python python-12}
+record_class_summary = (
+    classification.groupby("record_class")
+    .size()
+    .reset_index(name="n_records")
+    .sort_values("record_class")
+)
+support_summary = support_screen[["workflow_component", "status", "source_basis"]]
+```
+
+## Inspect Data
+
+Inspect the proxy class counts and source-role screen.
+
+```{python python-14}
+print(record_class_summary)
+print(support_summary)
+```
+
+## QA
+
+Confirm the source-count checks and the d18O direct-SST gate.
+
+```{python python-16}
+assert (inventory_qa.loc[inventory_qa["check"] == "d18o_direct_sst_gate", "status"] == "pass").all()
+assert (support_screen.loc[support_screen["workflow_component"] == "coralhydro2k_seawater_d18o_salinity_context", "status"] == "supporting_context_only").all()
+print(inventory_qa)
+```
+
+## Export Clean Data
+
+No new files are required here. Use notebooks 03 and 05 or the CLI to regenerate source manifests, inventories, SST matches, calibration tables, and QA logs.
+
+```{python python-18}
+for output in [paths.proxy_classification_csv, paths.proxy_inventory_qa_csv, paths.seawater_support_screen_csv]:
+    print(output)
+```

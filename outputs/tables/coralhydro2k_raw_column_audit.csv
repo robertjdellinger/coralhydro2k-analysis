@@ -1,0 +1,51 @@
+column_index,original_or_cleaned_column_name
+1,CoralHydro2k ID
+2,Site name or geographic area
+3,Location type
+4,Location description
+5,Collection year
+6,Collection month
+7,Collection day
+8,Collection time (UTC; 24-hr; hh:mm:ss.sss)
+9,Collection date notes
+10,Water isotope analysis date (YYYY-MM-DD)
+11,Latitude (decimal degrees N)
+12,Longitude (decimal degrees E)
+13,Location notes
+14,Depth (meters below sea level)
+15,Depth notes
+16,d18O value (per mille)
+17,d18O correction flag
+18,d18O correction value (per mille)
+19,d18O correction notes
+20,Evaporation flag
+21,d18O error (per mille)
+22,d18O error notes
+23,Reference standard
+24,Sample ID
+25,d18O analysis technique
+26,d18O analysis location
+27,Publication citation
+28,Publication DOI or URL
+29,Dataset citation
+30,Dataset URL
+31,Dataset ID
+32,Access date
+33,Data provenance notes
+34,Cruise ID
+35,Station ID
+36,Cruise report
+37,Cruise report URL
+38,"Sample collection, processing, and storage notes"
+39,Water isotope analysis notes
+40,d2H value (per mille)
+41,d2H correction flag
+42,d2H correction value (per mille)
+43,d2H correction notes
+44,d2H error (per mille)
+45,Temperature value (deg C)
+46,Temperature error (deg C)
+47,Salinity value
+48,Salinity units
+49,Salinity error
+50,Temperature/salinity notes

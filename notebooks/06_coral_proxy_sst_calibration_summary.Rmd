@@ -1,0 +1,127 @@
+---
+title: "Coral Proxy Sr/Ca-SST Calibration Summary"
+subtitle: "Compact review notebook for Sr/Ca-bearing records, ERSSTv5 match rows, and calibration readiness"
+author:
+  - name: "Robert J. Dellinger"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    toc_float: true
+    number_sections: false
+    code_folding: show
+    theme: lumen
+    highlight: tango
+    df_print: paged
+    self_contained: true
+bibliography: ../references/citation.bib
+link-citations: true
+knit: >
+  (function(input_file, encoding) {
+    project_root <- normalizePath(file.path(dirname(input_file), ".."), mustWork = TRUE)
+    report_dir <- file.path(project_root, "outputs", "reports")
+    dir.create(report_dir, recursive = TRUE, showWarnings = FALSE)
+
+    rmarkdown::render(
+      input = input_file,
+      encoding = encoding,
+      output_dir = report_dir
+    )
+  })
+---
+
+```{r setup, echo=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  message = FALSE,
+  warning = FALSE
+)
+```
+
+
+## Objective
+
+Provide a compact template for reviewing CoralHydro2k Sr/Ca calibration readiness after the repository has been re-centered on the Walter et al. proxy database. Use notebooks 03 and 05 for the full source acquisition and calibration workflow.
+
+## Source
+
+Canonical source: Walter et al. (2022) NOAA/NCEI CoralHydro2k proxy database, DOI `10.25921/yp94-v135`, version `1.0.0`. Default SST source: NOAA ERSSTv6.
+
+## Source Documentation and Information
+
+Sr/Ca-bearing records can proceed to SST matching when coordinates and chronology are present. Coral d18O-only records are not direct SST calibration records.
+
+## Methods
+
+Read the generated proxy inventory and ERSSTv6 match table, summarize eligible Sr/Ca records, and report whether calibration is blocked by missing ERSSTv6 raw data.
+
+## Setup and Load Packages
+
+```{python python-6}
+from pathlib import Path
+import sys
+
+import pandas as pd
+
+PROJECT_ROOT = Path.cwd().resolve()
+if PROJECT_ROOT.name == "notebooks":
+    PROJECT_ROOT = PROJECT_ROOT.parent
+
+sys.path.insert(0, str(PROJECT_ROOT / "notebooks" / "lib"))
+
+from coralhydro2k_calibration import get_project_paths  # noqa: E402
+
+paths = get_project_paths(PROJECT_ROOT)
+```
+
+## Validation
+
+```{python python-8}
+required = [paths.proxy_inventory_csv, paths.proxy_sst_match_csv, paths.proxy_sst_match_qa_csv]
+missing = [str(path) for path in required if not path.exists()]
+if missing:
+    raise FileNotFoundError(f"Run notebook 03 or the proxy CLI before this template: {missing}")
+```
+
+## Importing Data
+
+```{python python-10}
+inventory = pd.read_csv(paths.proxy_inventory_csv)
+matches = pd.read_csv(paths.proxy_sst_match_csv)
+match_qa = pd.read_csv(paths.proxy_sst_match_qa_csv)
+```
+
+## Processing Data
+
+```{python python-12}
+candidate_summary = pd.DataFrame([
+    {"item": "srca_only_records", "value": int((inventory["record_class"] == "srca_only").sum())},
+    {"item": "paired_srca_d18o_records", "value": int((inventory["record_class"] == "paired_srca_d18o").sum())},
+    {"item": "srca_bearing_records", "value": int(inventory["direct_srca_sst_candidate"].sum())},
+    {"item": "ersstv6_match_rows", "value": int(len(matches))},
+])
+```
+
+## Inspect Data
+
+```{python python-14}
+print(candidate_summary)
+print(matches.head())
+```
+
+## QA
+
+```{python python-16}
+assert not inventory.get("d18o_direct_sst_candidate", pd.Series([False])).any()
+print(match_qa)
+```
+
+## Export Clean Data
+
+This template does not write new outputs. Use notebook 06 or the CLI with `--fit-calibrations` after ERSSTv6 is available.
+
+```{python python-18}
+print(paths.proxy_sst_match_csv)
+print(paths.proxy_sst_match_qa_csv)
+```

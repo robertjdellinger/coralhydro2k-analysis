@@ -1,0 +1,10 @@
+check,status,detail
+calibration_dataset_written,pass,Wrote 31484 Sr/Ca-ERSSTv5 paired observations.
+d18o_only_direct_sst_calibration,pass,Only Sr/Ca-bearing records are included in the calibration dataset.
+negative_srca_sst_relationship_gate,pass,Skipped 6 Sr/Ca records with non-negative or undefined Sr/Ca-SST diagnostics before model fitting.
+ols_calibrations_written,pass,Wrote 83 OLS calibration rows.
+wls_calibrations_documented_uncertainty_only,pass,Wrote 5 WLS rows only where uncertainty columns were present.
+bayesian_calibrations,pass,Wrote 83 Bayesian calibration rows. Dependency status: . Existing table preserved: False. Runtime errors: 
+calibration_status_table_written,pass,Wrote calibration status table: /Users/rjdellinger/Downloads/FINAL_PROJECT/outputs/tables/coralhydro2k_proxy_calibration_status.csv
+posterior_sst_reconstruction_filter,pass,Posterior SST ensemble was generated only for 68 records passing Bayesian diagnostics and the local ERSSTv5 reconstruction screen.
+validation_split_unit,pass,"Validation metadata are record-level blocks, not random row splits."

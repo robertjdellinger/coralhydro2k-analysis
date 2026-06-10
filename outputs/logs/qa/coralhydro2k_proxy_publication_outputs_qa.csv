@@ -1,0 +1,6 @@
+check,status,detail
+publication_summary_table_written,pass,/Users/rjdellinger/Downloads/FINAL_PROJECT/outputs/tables/coralhydro2k_proxy_publication_summary.csv
+publication_summary_figure_png_written,pass,/Users/rjdellinger/Downloads/FINAL_PROJECT/outputs/figures/coralhydro2k_proxy_publication_summary.png
+publication_summary_figure_pdf_written,pass,/Users/rjdellinger/Downloads/FINAL_PROJECT/outputs/figures/coralhydro2k_proxy_publication_summary.pdf
+publication_report_html_written,pass,/Users/rjdellinger/Downloads/FINAL_PROJECT/outputs/reports/coralhydro2k_proxy_srca_sst_screening_report.html
+publication_reconstruction_gate_consistency,pass,Final reconstruction count matches reconstruction summary rows.

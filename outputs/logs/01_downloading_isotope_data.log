@@ -1,0 +1,37 @@
+
+
+processing file: 01_downloading_isotope_data.Rmd
+1/29                               
+2/29 [setup]                       
+3/29                               
+4/29 [load-packages-and-helpers]   
+5/29                               
+6/29 [define-source-urls]          
+7/29                               
+8/29 [download-noaa-metadata]      
+9/29                               
+10/29 [discover-download-urls]      
+11/29                               
+12/29 [summarize-discovered-files]  
+13/29                               
+14/29 [select-source-files]         
+15/29                               
+16/29 [download-source-files]       
+17/29                               
+18/29 [inspect-download-manifest]   
+19/29                               
+20/29 [write-citation-notes]        
+21/29                               
+22/29 [write-data-use-policy-notes] 
+23/29                               
+24/29 [check-required-downloads]    
+25/29                               
+26/29 [check-optional-documentation]
+27/29                               
+28/29 [session-info]                
+29/29                               
+output file: 01_downloading_isotope_data.knit.md
+
+/opt/homebrew/bin/pandoc +RTS -K512m -RTS 01_downloading_isotope_data.knit.md --to html4 --from markdown+autolink_bare_uris+tex_math_single_backslash --output /Users/rjdellinger/Downloads/FINAL_PROJECT/outputs/reports/01_downloading_isotope_data.html --lua-filter /opt/homebrew/lib/R/4.5/site-library/rmarkdown/rmarkdown/lua/pagebreak.lua --lua-filter /opt/homebrew/lib/R/4.5/site-library/rmarkdown/rmarkdown/lua/latex-div.lua --lua-filter /opt/homebrew/lib/R/4.5/site-library/rmarkdown/rmarkdown/lua/table-classes.lua --embed-resources --standalone --variable bs3=TRUE --section-divs --table-of-contents --toc-depth 3 --variable toc_float=1 --variable toc_selectors=h1,h2,h3 --variable toc_collapsed=1 --variable toc_smooth_scroll=1 --variable toc_print=1 --template /opt/homebrew/lib/R/4.5/site-library/rmarkdown/rmd/h/default.html --syntax-highlighting tango --variable theme=lumen --mathjax --variable 'mathjax-url=https://mathjax.rstudio.com/latest/MathJax.js?config=TeX-AMS-MML_HTMLorMML' --include-in-header /var/folders/4r/5t51nhjj4z3b61rfkg7flmn00000gn/T//RtmptQgkiw/rmarkdown-str7fce7ded89f4.html --variable code_folding=show --variable code_menu=1 --citeproc 
+
+Output created: outputs/reports/01_downloading_isotope_data.html

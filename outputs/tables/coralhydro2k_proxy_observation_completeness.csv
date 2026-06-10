@@ -1,0 +1,69 @@
+record_id,record_class,site_name,species,n_matched_pairs,year_start,year_end,expected_months,completeness_fraction
+WU13TON01,paired_srca_d18o,"Ha'afera, Tonga",Porites lutea,54,1950.5,2003.5,637,0.0847723704866562
+KA17RYU01,srca_only,"Kikai Island, Japan",Porites sp.,119,1950.08,2009.08,709,0.16784203102961917
+JI18GAL02,srca_only,"Shark Bay, Wolf Island, Ecuador",Porites lobata,190,1975.91666,2010.25,413,0.4600484261501211
+JI18GAL01,srca_only,"Shark Bay, Wolf Island, Ecuador",Porites lobata,335,1950.08333,2010.25,723,0.4633471645919779
+HE18COC01,paired_srca_d18o,"Cocos (Keeling) Islands, Australia",Porites sp.,358,1950,2009.5,715,0.5006993006993007
+CA14BUT01,paired_srca_d18o,"Butaritari Atoll, Republic of Kiribati",Porites sp.,307,1959.374,2010.374,613,0.5008156606851549
+FE18RUS01,paired_srca_d18o,"Ras Umm Sidd, Egypt",Porites sp.,274,1950.083,1995.583,547,0.5009140767824497
+FE09OGA01,paired_srca_d18o,"Ogasawara Islands, Japan",Porites sp.,270,1950.083,1994.917,539,0.5009276437847866
+ZI08MAY01,paired_srca_d18o,Mayotte,Porites solida,266,1950.1247,1994.29137,531,0.5009416195856874
+MA08DTO01,paired_srca_d18o,"Dry Tortugas, Florida, USA",Siderastrea siderea,261,1950.083,1993.417,521,0.5009596928982726
+CH18YOA02,srca_only,"Lingyang Reef, Yongle Atoll",Porites sp.,154,1987.92,2013.42,307,0.501628664495114
+ZI04IFR01,paired_srca_d18o,"Ifaty Reef, Madagascar",Porites lobata,133,1973.625,1995.625,265,0.5018867924528302
+HE18COC02,paired_srca_d18o,"Cocos (Keeling) Islands, Australia",Porites sp.,131,1987.83,2009.5,261,0.5019157088122606
+CH18YOA01,srca_only,"Lingyang Reef, Yongle Atoll",Porites sp.,116,1994.25,2013.42,231,0.5021645021645021
+DO18DAV01,srca_only,"Davies Reef, Australia",Porites lutea,78,1996.41803278689,2009.25753424658,155,0.5032258064516129
+BA04FIJ01,paired_srca_d18o,"Savusavu Bay, Vanua Levu, Fiji",Diploastrea heliopora,245,1964.31,2001.96,453,0.5408388520971302
+BA04FIJ02,paired_srca_d18o,"Savusavu Bay, Vanua Levu, Fiji",Diploastrea heliopora,230,1962.12,1997.11,421,0.5463182897862233
+LI04FIJ01,paired_srca_d18o,"Vanua Levu, Fiji",Porites lutea,379,1950.07,1997.32,568,0.6672535211267606
+LI00RAR01,paired_srca_d18o,"Rarotonga, Cook Islands",Porites lutea,422,1950.0863,1996.8641,562,0.7508896797153025
+BO14HTI01,paired_srca_d18o,"Hon Tre Island, Vietnam",Porites lutea,573,1950.04,2005.04,661,0.8668683812405447
+XU15BVI01,srca_only,"Anegada, British Virgin Islands",Pseudodiploria strigosa,189,1990.12,2008.131,217,0.8709677419354839
+XU15BVI03,srca_only,"Anegada, British Virgin Islands",Pseudodiploria strigosa,116,1997.779,2008.004,124,0.9354838709677419
+FL17DTO02,srca_only,"Dry Tortugas, Florida, USA",Siderastrea siderea,699,1950.05,2012.12,746,0.9369973190348525
+HE10GUA01,paired_srca_d18o,"Isle de Gosier, Guadeloupe",Pseudodiploria strigosa,554,1950.03,1999.21,591,0.937394247038917
+GO08BER01,paired_srca_d18o,Bermuda,Diploria labyrinthiformis,562,1950.04,1999.67,597,0.9413735343383585
+XU15BVI02,srca_only,"Anegada, British Virgin Islands",Pseudodiploria strigosa,310,1950.021,1977.161,327,0.9480122324159022
+MU18NPI01,paired_srca_d18o,"Nusa Penida, Indonesia",Porites sp.,763,1950,2016.25,796,0.9585427135678392
+FL18DTO01,srca_only,"Dry Tortugas, Florida, USA",Orbicella faveolata,305,1982.625,2008.458,311,0.9807073954983923
+DE14DTO04,srca_only,"Dry Tortugas, Florida, USA",Siderastrea siderea,700,1950.04,2008.63,704,0.9943181818181818
+BO14HTI02,paired_srca_d18o,"Hon Tre Island, Vietnam",Porites lutea,407,1977.04,2010.87,407,1
+CA14TIM01,paired_srca_d18o,"Timor, Indonesia",Porites sp.,654,1950.04,2004.46,654,1
+DE12ANC01,srca_only,"Amedee Island, New Caledonia",Porites lutea,598,1950.042,1999.792,598,1
+DE14DTO01,srca_only,"Dry Tortugas, Florida, USA",Siderastrea siderea,215,1950.04,1967.88,215,1
+DE14DTO03,srca_only,"Dry Tortugas, Florida, USA",Siderastrea siderea,704,1950.04,2008.63,704,1
+FL17DTO01,srca_only,"Dry Tortugas, Florida, USA",Orbicella faveolata,972,1950.04,2008.63,704,1
+FL18DTO02,srca_only,"Dry Tortugas, Florida, USA",Orbicella faveolata,411,1980,2008.542,344,1
+FL18DTO03,srca_only,"Dry Tortugas, Florida, USA",Orbicella faveolata,307,1997.646,2012.208,176,1
+FL18DTO04,srca_only,"Dry Tortugas, Florida, USA",Orbicella faveolata,381,1989.375,2012.208,275,1
+GO12SBV01,paired_srca_d18o,"Sabine Bank, Vanuatu",Porites lutea,678,1950,2006.41667,678,1
+GR13MAD01,srca_only,"Nosy Boraha, Madagascar (formerly Ile Sainte-Marie)",Porites lutea,517,1963.583333,2006.583333,517,1
+GR13MAD02,srca_only,"Nosy Boraha, Madagascar (formerly Ile Sainte-Marie)",Porites lutea,517,1963.583333,2006.583333,517,1
+KI04MCV01,paired_srca_d18o,"Espiritu Santo Island, Vanuatu",Porites lutea,635,1950.06,1992.46,510,1
+KR20SAR01,paired_srca_d18o,"Sarawak, Malaysia",Porites sp.,409,1982.083333,2016.083333,409,1
+KR20SAR02,paired_srca_d18o,"Sarawak, Malaysia",Porites sp.,121,2006.083333,2016.083333,121,1
+MO20KOI01,paired_srca_d18o,"Kosrae Island, Fed. States of Micronesia",Porites sp.,298,1988,2012.75,298,1
+MO20WOA01,paired_srca_d18o,"Wolei Atoll, Fed. States of Micronesia",Porites sp.,322,1986,2012.75,322,1
+MU18GSI01,paired_srca_d18o,"Gili Selang, Bali, Indonesia",Porites sp.,796,1950,2016.25,796,1
+MU18RED01,srca_only,"Semicolon, Red Sea",Porites lutea,398,1986.23,2009.19,277,1
+MU18RED02,srca_only,"Popponesset, Red Sea",Porites lutea,474,1985.04,2010,301,1
+MU18RED03,srca_only,"Abu Galawa, Red Sea",Porites lutea,566,1985.04,2008.73,285,1
+MU18RED04,srca_only,"Coral Gardens, Red Sea",Porites lutea,552,1985.04,2008.77,286,1
+NU09FAN01,paired_srca_d18o,"Tabuaeran (Fanning Island), Republic of Kiribati",Porites sp.,402,1972.13,2005.54,402,1
+NU09KIR01,paired_srca_d18o,"Kiritimati (Christmas) Island, Republic of Kiribati",Porites sp.,316,1972.13,1998.38,316,1
+NU11PAL01,paired_srca_d18o,"Palmyra Island, United States Minor Outlying Islands",Porites lutea,580,1950.04,1998.29,580,1
+PF19LAR01,paired_srca_d18o,"St. Gilles Reef, La Reunion",Porites sp.,548,1950.041667,1995.625,548,1
+RA20TAI01,paired_srca_d18o,"Houbihu, Taiwan",Porites sp.,761,1950.04,2013.38,761,1
+RE18CAY01,paired_srca_d18o,"Little Cayman, Cayman Islands",Pseudodiploria strigosa,751,1950.04,2012.54,751,1
+RE19GBR01,paired_srca_d18o,"Eel Reef, Australia",Porites sp.,133,1979.12,1990.12,133,1
+RE19GBR02,paired_srca_d18o,"Portland Roads, Australia",Porites sp.,169,1976.12,1990.12,169,1
+RE19GBR04,srca_only,"Nomad Reef, Australia",Porites sp.,213,1990.88,2008.54,213,1
+RE19GBR05,srca_only,"Clerke Reef, Australia",Porites sp.,149,1992.62,2004.96,149,1
+SA19PAL01,paired_srca_d18o,"Palmyra Island, United States Minor Outlying Islands",Porites sp.,208,1980.75,1998,208,1
+SA19PAL02,paired_srca_d18o,"Palmyra Island, United States Minor Outlying Islands",Porites sp.,156,1985.33,1998.25,156,1
+SM06LKF01,paired_srca_d18o,"Looe Key, Florida, USA",Orbicella faveolata,711,1950.04,2002.63,632,1
+SM06LKF02,paired_srca_d18o,"Looe Key, Florida, USA",Orbicella faveolata,629,1960.97,2002.63,501,1
+WU14CLI01,paired_srca_d18o,Clipperton Island,Porites lobata,528,1950.0417,1993.9583,528,1
+ZI16ROD01,srca_only,"Rodrigues, Republic of Mauritius",Porites sp.,668,1950.041366,2005.6247,668,1
+ZI16ROD02,srca_only,"Rodrigues, Republic of Mauritius",Porites lobata,680,1950.041366,2006.6247,680,1

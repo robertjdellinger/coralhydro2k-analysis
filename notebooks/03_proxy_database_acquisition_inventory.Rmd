@@ -1,0 +1,169 @@
+---
+title: "CoralHydro2k Proxy Database Acquisition and Inventory"
+subtitle: "Walter et al. proxy source acquisition, record classification, source manifest, and initial ersstv6 match screening"
+author:
+  - name: "Robert J. Dellinger"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    toc_float: true
+    number_sections: false
+    code_folding: show
+    theme: lumen
+    highlight: tango
+    df_print: paged
+    self_contained: true
+bibliography: ../references/citation.bib
+link-citations: true
+knit: >
+  (function(input_file, encoding) {
+    project_root <- normalizePath(file.path(dirname(input_file), ".."), mustWork = TRUE)
+    report_dir <- file.path(project_root, "outputs", "reports")
+    dir.create(report_dir, recursive = TRUE, showWarnings = FALSE)
+
+    rmarkdown::render(
+      input = input_file,
+      encoding = encoding,
+      output_dir = report_dir
+    )
+  })
+---
+
+```{r setup, echo=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  message = FALSE,
+  warning = FALSE
+)
+```
+
+
+## Objective
+
+Download and preserve the Walter et al. CoralHydro2k proxy database files, build a record-level inventory, classify Sr/Ca-only, d18O-only, and paired Sr/Ca-d18O records, and write QA outputs for downstream Sr/Ca-SST calibration.
+
+## Source
+
+Canonical source: Walter et al. (2022), NOAA/WDS Paleoclimatology - CoralHydro2k Database (Common Era coral d18O and Sr/Ca data compilation), NOAA NCEI, DOI `10.25921/yp94-v135`, NOAA study ID `35453`, version `1.0.0`.
+
+Data descriptor: Walter et al. (2023), Earth System Science Data, DOI `10.5194/essd-15-2081-2023`.
+
+## Source Documentation and Information
+
+NOAA lists LiPD, Python, R, MATLAB, text, and example-code serializations for the proxy database. This notebook downloads the required text, LiPD, Python, and example-code files only when absent and preserves raw files unchanged under `data/raw/coralhydro2k_proxy/`.
+
+Walter et al. report 54 paired Sr/Ca-d18O records and 125 unpaired Sr/Ca or d18O records. The workflow checks generated classifications against those source-documented counts.
+
+## Methods
+
+The official Python serialization is loaded into a flat time-series table. Records are grouped by CoralHydro2k core code when available, with dataset name used as a fallback. Variable names are normalized to stable proxy classes: `srca`, `d18o`, and `d18osw`. Records are then classified as `srca_only`, `d18o_only`, `paired_srca_d18o`, or `other_blocked`.
+
+Sr/Ca-bearing records with coordinates and chronology are assigned nearest-grid NOAA ersstv6 metadata. ersstv6 extraction and calibration are handled in the next notebook.
+
+## Setup and Load Packages
+
+Load the project helper module and set paths relative to the repository root.
+
+```{python python-6}
+from pathlib import Path
+import sys
+
+import pandas as pd
+
+PROJECT_ROOT = Path.cwd().resolve()
+if PROJECT_ROOT.name == "notebooks":
+    PROJECT_ROOT = PROJECT_ROOT.parent
+
+sys.path.insert(0, str(PROJECT_ROOT / "notebooks" / "lib"))
+
+from coralhydro2k_calibration import (  # noqa: E402
+    build_seawater_support_screen,
+    get_project_paths,
+    run_proxy_inventory_workflow,
+)
+
+paths = get_project_paths(PROJECT_ROOT)
+```
+
+## Validation
+
+Validate the expected project directories and run the source-preserving proxy workflow. Existing raw files are not overwritten.
+
+```{python python-8}
+required_dirs = [PROJECT_ROOT / "data", PROJECT_ROOT / "notebooks", PROJECT_ROOT / "outputs"]
+missing_dirs = [str(path) for path in required_dirs if not path.exists()]
+if missing_dirs:
+    raise FileNotFoundError(f"Missing required project directories: {missing_dirs}")
+
+paths = run_proxy_inventory_workflow(
+    PROJECT_ROOT,
+    include_optional_serializations=False,
+    download_ERSSTv6=False,
+)
+build_seawater_support_screen(PROJECT_ROOT)
+```
+
+## Importing Data
+
+Read the manifest, inventory, classification, and ersstv6 match outputs written by the workflow.
+
+```{python python-10}
+manifest = pd.read_csv(paths.source_manifest_csv)
+inventory = pd.read_csv(paths.proxy_inventory_csv)
+classification = pd.read_csv(paths.proxy_classification_csv)
+match_table = pd.read_csv(paths.proxy_sst_match_csv)
+```
+
+## Processing Data
+
+Summarize the record classes and download status for inspection.
+
+```{python python-12}
+record_class_summary = (
+    classification.groupby("record_class", dropna=False)
+    .size()
+    .reset_index(name="n_records")
+    .sort_values("record_class")
+)
+download_summary = manifest[["file_name", "download_status", "bytes", "sha256"]]
+```
+
+## Inspect Data
+
+Inspect the source manifest, record classes, and first few SST match rows.
+
+```{python python-14}
+print(download_summary)
+print(record_class_summary)
+print(match_table.head())
+```
+
+## QA
+
+Read the generated QA tables. Review statuses indicate count differences that need source-level inspection before final interpretation.
+
+```{python python-16}
+inventory_qa = pd.read_csv(paths.proxy_inventory_qa_csv)
+sst_match_qa = pd.read_csv(paths.proxy_sst_match_qa_csv)
+print(inventory_qa)
+print(sst_match_qa)
+```
+
+## Export Clean Data
+
+The workflow has already exported the clean inventory, long time-series table, classification table, source manifest, and QA logs to stable project paths. The next notebook performs ersstv6 extraction and calibration once the ersstv6 raw file is available.
+
+```{python python-18}
+for output in [
+    paths.source_manifest_csv,
+    paths.proxy_inventory_csv,
+    paths.proxy_timeseries_long_csv,
+    paths.proxy_classification_csv,
+    paths.proxy_inventory_qa_csv,
+    paths.proxy_sst_match_csv,
+    paths.proxy_sst_match_qa_csv,
+]:
+    print(output)
+```

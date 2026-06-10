@@ -1,0 +1,887 @@
+---
+title: "Coral Sr/Ca-SST Calibration and SST Reconstruction for the CoralHydro2k Records"
+subtitle: "Data exploration, frequentist (OLS/WLS) and Bayesian calibration, and posterior SST reconstructions for all screened coral cores"
+author:
+  - name: "Robert J. Dellinger"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    toc_float: true
+    number_sections: false
+    code_folding: show
+    theme: lumen
+    highlight: tango
+    df_print: paged
+    self_contained: true
+
+bibliography: ../references/citation.bib
+link-citations: true
+
+knit: >
+  (function(input_file, encoding) {
+    project_root <- normalizePath(file.path(dirname(input_file), ".."), mustWork = TRUE)
+    report_dir <- file.path(project_root, "outputs", "reports")
+    dir.create(report_dir, recursive = TRUE, showWarnings = FALSE)
+
+    rmarkdown::render(
+      input = input_file,
+      encoding = encoding,
+      output_dir = report_dir
+    )
+  })
+---
+
+```{r setup, echo=FALSE}
+# Show code for transparency, hide routine messages and warnings in the report.
+knitr::opts_chunk$set(
+  echo = TRUE,
+  message = FALSE,
+  warning = FALSE
+)
+```
+
+# Purpose
+
+This notebook presents the coral Sr/Ca to sea surface temperature (SST)
+calibration and the resulting SST reconstructions for the CoralHydro2k proxy
+records. It follows the three-chapter structure of the Dry Tortugas calibration
+example by Khider [@khiderdrytortugascalibration], which calibrates coral Sr/Ca
+to SST for the corals of DeLong et al. [-@delong2011drytortugassrca]:
+
+1. **Data exploration** of the coral Sr/Ca records and the matched instrumental
+   SST.
+2. **Frequentist calibration** using ordinary and weighted least squares
+   (OLS/WLS).
+3. **Bayesian calibration** as an alternative to OLS, with posterior
+   uncertainty propagated into SST reconstructions.
+
+The difference from the single-site Dry Tortugas example is scope. Rather than
+calibrating three cores from one location, this notebook reports the calibration
+and **posterior SST reconstruction for every screened Sr/Ca-bearing record in the
+CoralHydro2k Common Era proxy database** [@walter2023coralhydro2k;
+@walter2022coralhydro2kdata].
+
+The heavy numerical work (fitting OLS, WLS, and hierarchical Bayesian models, and
+sampling the posterior SST ensembles) is performed by the verified Python
+pipeline in `notebooks/lib/coralhydro2k_calibration.py`. This R Markdown document
+is a **reporting and verification layer**: it reads the processed calibration
+outputs, summarizes them, checks the calibration gates, and renders the
+all-record SST reconstructions as publication-style figures and tables. Keeping
+the report separate from the computation makes the workflow easier to inspect,
+rerun, and share, and keeps the canonical numerical outputs unchanged.
+
+# Scientific context
+
+Walter et al. [-@walter2023coralhydro2k] describe a Common Era coral proxy
+compilation containing published coral Sr/Ca and coral $\delta^{18}$O records,
+including paired Sr/Ca-$\delta^{18}$O records and unpaired records. Coral Sr/Ca
+is the primary direct SST-sensitive proxy in this workflow: aragonite Sr/Ca
+decreases as calcification temperature increases, giving a strong negative
+Sr/Ca-SST relationship. Coral $\delta^{18}$O is treated separately because it
+reflects both temperature and seawater $\delta^{18}$O, so $\delta^{18}$O-only
+records are not calibrated here as pure SST records.
+
+The Dry Tortugas study [@delong2011drytortugassrca] is used as the **method
+template**. There, coral Sr/Ca from massive corals is regressed on nearby
+instrumental SST using OLS and WLS, and Khider [@khiderdrytortugascalibration]
+adds a Bayesian treatment that yields a posterior distribution of calibration
+lines. Sampling from that posterior and inverting the calibration produces an
+**ensemble** of plausible SST histories, which is the basis for uncertainty-aware
+reconstruction. This notebook applies the same logic at database scale, using
+NOAA Extended Reconstructed SST version 6 (ERSSTv6) as the
+gridded instrumental target for each coral site.
+
+DeLong et al. is not merely a convenient example; it is the **methodological
+replication benchmark** for this workflow. Its strength is that the cores come
+from the same local reef setting with local instrumental SST (NDBC stations),
+shallow depth, similar water chemistry, and multiple replicated colonies of two
+species. That design isolates the proxy-SST relationship from confounds, which is
+exactly the controlled situation a calibration should be validated against. The
+key methodological lessons carried into this workflow are that **species,
+sampling geometry, replication, and the choice of local instrumental SST all
+matter** — so calibration is performed at the record level and species are kept
+separate (see the species-aware summary below), never pooled into a single fit
+except for exploratory visualization. DeLong et al. report distinct species
+slopes — approximately Sr/Ca $= -0.042\,\mathrm{SST} + 10.070$ for *Siderastrea
+siderea* and Sr/Ca $= -0.027\,\mathrm{SST} + 9.893$ for *Montastraea (Orbicella)
+faveolata* — which we use as a sanity benchmark.
+
+# Workflow overview
+
+This notebook does five things:
+
+1. Loads the processed proxy inventory, record classification, and the
+   calibration dataset, and explores the Sr/Ca and matched SST data.
+2. Summarizes the **frequentist** OLS and WLS calibrations for all records and
+   checks the negative Sr/Ca-SST gate.
+3. Summarizes the **Bayesian** calibrations and their convergence diagnostics
+   (R-hat, effective sample size, divergences) and the reconstruction screen.
+4. Reads the posterior SST **ensemble** and renders **SST reconstructions for all
+   passing records**, plus Dry-Tortugas-style ensemble-trace plots for example
+   records.
+5. Writes report-specific reconstruction figures and tables and runs output
+   checks.
+
+The expected inputs (produced by the Python pipeline) are:
+
+```text
+data/processed/coralhydro2k_proxy/
+├── coralhydro2k_proxy_record_inventory.csv
+├── coralhydro2k_proxy_calibration_dataset.csv
+└── coralhydro2k_proxy_posterior_sst_ensemble.nc
+outputs/tables/
+├── coralhydro2k_proxy_record_classification.csv
+├── coralhydro2k_proxy_ols_calibration.csv
+├── coralhydro2k_proxy_wls_calibration.csv
+├── coralhydro2k_proxy_bayesian_posterior_summary.csv
+├── coralhydro2k_proxy_calibration_status.csv
+└── coralhydro2k_proxy_reconstruction_summary.csv
+```
+
+# Packages and project paths
+
+This document depends only on widely available R packages. The posterior SST
+ensemble is stored as NetCDF, so `ncdf4` is required to read it.
+
+```{r load-packages}
+required_packages <- c(
+  "dplyr",
+  "ggplot2",
+  "here",
+  "ncdf4",
+  "readr",
+  "tibble",
+  "tidyr"
+)
+
+missing_packages <- required_packages[
+  !vapply(required_packages, requireNamespace, logical(1), quietly = TRUE)
+]
+
+if (length(missing_packages) > 0) {
+  stop(
+    "Install the following required packages before continuing:\n",
+    paste0("install.packages(c(", paste(shQuote(missing_packages), collapse = ", "), "))"),
+    call. = FALSE
+  )
+}
+
+invisible(lapply(required_packages, library, character.only = TRUE))
+
+here::i_am("notebooks/07_srca_sst_calibration_reconstruction.Rmd")
+here::here()
+```
+
+The proxy workflow is Python-driven, so this notebook defines its own list of
+proxy input and output paths anchored to the project root rather than depending
+on the seawater helper `R/paths.R`.
+
+```{r proxy-paths}
+pp <- list(
+  # Processed inputs from the Python pipeline.
+  record_inventory_csv = here::here(
+    "data", "processed", "coralhydro2k_proxy",
+    "coralhydro2k_proxy_record_inventory.csv"
+  ),
+  calibration_dataset_csv = here::here(
+    "data", "processed", "coralhydro2k_proxy",
+    "coralhydro2k_proxy_calibration_dataset.csv"
+  ),
+  posterior_ensemble_nc = here::here(
+    "data", "processed", "coralhydro2k_proxy",
+    "coralhydro2k_proxy_posterior_sst_ensemble.nc"
+  ),
+  # Calibration tables.
+  record_classification_csv = here::here(
+    "outputs", "tables", "coralhydro2k_proxy_record_classification.csv"
+  ),
+  ols_csv = here::here(
+    "outputs", "tables", "coralhydro2k_proxy_ols_calibration.csv"
+  ),
+  wls_csv = here::here(
+    "outputs", "tables", "coralhydro2k_proxy_wls_calibration.csv"
+  ),
+  bayesian_summary_csv = here::here(
+    "outputs", "tables", "coralhydro2k_proxy_bayesian_posterior_summary.csv"
+  ),
+  calibration_status_csv = here::here(
+    "outputs", "tables", "coralhydro2k_proxy_calibration_status.csv"
+  ),
+  reconstruction_summary_csv = here::here(
+    "outputs", "tables", "coralhydro2k_proxy_reconstruction_summary.csv"
+  ),
+  # Report-specific outputs written by this notebook.
+  all_records_sst_png = here::here(
+    "outputs", "figures",
+    "coralhydro2k_proxy_all_records_sst_reconstructions.png"
+  ),
+  example_traces_png = here::here(
+    "outputs", "figures",
+    "coralhydro2k_proxy_example_sst_ensemble_traces.png"
+  ),
+  posterior_timeseries_csv = here::here(
+    "outputs", "tables",
+    "coralhydro2k_proxy_all_records_posterior_sst_timeseries.csv"
+  ),
+  report_record_summary_csv = here::here(
+    "outputs", "tables",
+    "coralhydro2k_proxy_reconstruction_record_summary_report.csv"
+  )
+)
+
+# Confirm that the required pipeline inputs exist before continuing.
+required_inputs <- c(
+  pp$record_inventory_csv,
+  pp$calibration_dataset_csv,
+  pp$posterior_ensemble_nc,
+  pp$record_classification_csv,
+  pp$ols_csv,
+  pp$wls_csv,
+  pp$bayesian_summary_csv,
+  pp$calibration_status_csv,
+  pp$reconstruction_summary_csv
+)
+
+missing_inputs <- required_inputs[!file.exists(required_inputs)]
+
+if (length(missing_inputs) > 0) {
+  stop(
+    "Required pipeline inputs are missing. Run the Python calibration workflow ",
+    "first (see README). Missing:\n",
+    paste(missing_inputs, collapse = "\n"),
+    call. = FALSE
+  )
+}
+
+tibble::tibble(
+  input = basename(required_inputs),
+  exists = file.exists(required_inputs),
+  size_bytes = file.info(required_inputs)$size
+)
+```
+
+# Chapter 1: Data exploration
+
+## Record classification
+
+The proxy database mixes paired Sr/Ca-$\delta^{18}$O records, Sr/Ca-only
+records, and $\delta^{18}$O-only records. Only Sr/Ca-bearing records are direct
+SST calibration candidates. The counts below should match the documented Walter
+et al. compilation [@walter2023coralhydro2k].
+
+```{r record-class-counts}
+record_classification <- readr::read_csv(pp$record_classification_csv)
+
+record_class_counts <- record_classification |>
+  dplyr::count(record_class, sort = TRUE)
+
+record_class_counts
+```
+
+```{r srca-candidate-counts}
+srca_candidate_summary <- record_classification |>
+  dplyr::summarise(
+    n_records = dplyr::n(),
+    n_with_srca = sum(has_srca, na.rm = TRUE),
+    n_direct_srca_sst_candidate = sum(direct_srca_sst_candidate, na.rm = TRUE)
+  )
+
+srca_candidate_summary
+```
+
+## The calibration dataset
+
+The calibration dataset is the long table of matched coral Sr/Ca and ERSSTv6 SST
+observations actually used for fitting. It excludes $\delta^{18}$O-only records.
+
+```{r load-calibration-dataset}
+calibration_dataset <- readr::read_csv(pp$calibration_dataset_csv)
+
+calibration_overview <- calibration_dataset |>
+  dplyr::summarise(
+    n_records = dplyr::n_distinct(record_id),
+    n_observations = dplyr::n(),
+    record_classes = paste(sort(unique(record_class)), collapse = ", "),
+    proxy_variables = paste(sort(unique(proxy_variable_name)), collapse = ", "),
+    sst_source = paste(unique(sst_source), collapse = ", "),
+    year_min = min(year, na.rm = TRUE),
+    year_max = max(year, na.rm = TRUE)
+  )
+
+calibration_overview
+```
+
+## Spatial distribution of Sr/Ca calibration records
+
+This map verifies the site coordinates and shows the broad spatial coverage of
+the Sr/Ca records that enter calibration. It is diagnostic only.
+
+```{r calibration-site-map, fig.width=9, fig.height=5}
+calibration_sites <- record_classification |>
+  dplyr::filter(record_id %in% unique(calibration_dataset$record_id)) |>
+  dplyr::filter(!is.na(geo_longitude), !is.na(geo_latitude)) |>
+  dplyr::distinct(record_id, geo_siteName, geo_longitude, geo_latitude, record_class)
+
+if (requireNamespace("maps", quietly = TRUE)) {
+  world_map <- ggplot2::map_data("world")
+  site_map <- ggplot() +
+    geom_polygon(
+      data = world_map,
+      aes(x = long, y = lat, group = group),
+      fill = "gray90", color = "gray70", linewidth = 0.2
+    ) +
+    geom_point(
+      data = calibration_sites,
+      aes(x = geo_longitude, y = geo_latitude, color = record_class),
+      alpha = 0.8, size = 1.8
+    ) +
+    coord_quickmap(xlim = c(-180, 180), ylim = c(-40, 40), expand = FALSE) +
+    labs(
+      title = "CoralHydro2k Sr/Ca calibration sites",
+      subtitle = "Records with matched coral Sr/Ca and ERSSTv6 SST",
+      x = "Longitude (degrees east)", y = "Latitude (degrees north)",
+      color = "Record class",
+      caption = "Data: CoralHydro2k proxy database (Walter et al., 2023); SST: ERSSTv6."
+    ) +
+    theme_bw()
+} else {
+  site_map <- ggplot(
+    calibration_sites,
+    aes(x = geo_longitude, y = geo_latitude, color = record_class)
+  ) +
+    geom_point(alpha = 0.8, size = 1.8) +
+    coord_quickmap(xlim = c(-180, 180), ylim = c(-40, 40), expand = FALSE) +
+    labs(
+      title = "CoralHydro2k Sr/Ca calibration sites",
+      subtitle = "Install the maps package for a world basemap.",
+      x = "Longitude (degrees east)", y = "Latitude (degrees north)",
+      color = "Record class"
+    ) +
+    theme_bw()
+}
+
+site_map
+```
+
+## Example record: Sr/Ca versus matched SST
+
+Following the Dry Tortugas exploration, the next plot overlays coral Sr/Ca
+(inverted axis) with matched ERSSTv6 SST for the record with the most matched
+observations. The inverted Sr/Ca axis makes the expected negative Sr/Ca-SST
+relationship read as a positive visual correlation.
+
+```{r example-record-timeseries, fig.width=12, fig.height=4}
+# Pick the SrCa record with the most matched observations as the example.
+example_record_id <- calibration_dataset |>
+  dplyr::filter(proxy_variable_name == "SrCa") |>
+  dplyr::count(record_id, sort = TRUE) |>
+  dplyr::slice(1) |>
+  dplyr::pull(record_id)
+
+example_data <- calibration_dataset |>
+  dplyr::filter(record_id == example_record_id, proxy_variable_name == "SrCa") |>
+  dplyr::arrange(year)
+
+# Scale SST onto the Sr/Ca axis for a readable twin-axis overlay.
+srca_rng <- range(example_data$proxy_value, na.rm = TRUE)
+sst_rng <- range(example_data$sst_c, na.rm = TRUE)
+scale_slope <- diff(srca_rng) / diff(sst_rng)
+scale_shift <- srca_rng[1] - sst_rng[1] * scale_slope
+
+example_timeseries_plot <- ggplot(example_data, aes(x = year)) +
+  geom_line(aes(y = proxy_value, color = "Coral Sr/Ca"), linewidth = 0.4) +
+  geom_line(
+    aes(y = sst_c * scale_slope + scale_shift, color = "ERSSTv6 SST"),
+    linewidth = 0.4
+  ) +
+  scale_y_reverse(
+    name = "Sr/Ca (mmol/mol), axis inverted",
+    sec.axis = sec_axis(
+      ~ (. - scale_shift) / scale_slope,
+      name = "SST (°C)"
+    )
+  ) +
+  scale_color_manual(values = c("Coral Sr/Ca" = "#9b2226", "ERSSTv6 SST" = "#ee9b00")) +
+  labs(
+    title = paste0("Coral Sr/Ca and matched SST: record ", example_record_id),
+    x = "Year (CE)", color = NULL
+  ) +
+  theme_bw() +
+  theme(legend.position = "top")
+
+example_timeseries_plot
+```
+
+```{r example-record-scatter, fig.width=6, fig.height=5}
+example_scatter_plot <- ggplot(example_data, aes(x = sst_c, y = proxy_value)) +
+  geom_point(alpha = 0.5, size = 1, color = "#005f73") +
+  geom_smooth(method = "lm", se = TRUE, color = "#9b2226") +
+  labs(
+    title = paste0("Sr/Ca vs SST: record ", example_record_id),
+    subtitle = "Negative slope is the expected coral Sr/Ca-SST behavior",
+    x = "ERSSTv6 SST (°C)", y = "Sr/Ca (mmol/mol)"
+  ) +
+  theme_bw()
+
+example_scatter_plot
+```
+
+# Chapter 2: Frequentist calibration (OLS and WLS)
+
+## Ordinary least squares
+
+The Python pipeline fits an OLS calibration of Sr/Ca on SST for each candidate
+record and records the slope, intercept, standard errors, $R^2$, and whether the
+slope is negative (the required physical gate). The table below summarizes those
+per-record fits.
+
+```{r ols-summary}
+ols_calibration <- readr::read_csv(pp$ols_csv)
+
+ols_summary <- ols_calibration |>
+  dplyr::summarise(
+    n_records = dplyr::n_distinct(record_id),
+    n_fits = dplyr::n(),
+    n_negative_slope = sum(negative_srca_sst_relationship, na.rm = TRUE),
+    median_slope = median(slope, na.rm = TRUE),
+    median_r_squared = median(r_squared, na.rm = TRUE),
+    min_r_squared = min(r_squared, na.rm = TRUE),
+    max_r_squared = max(r_squared, na.rm = TRUE)
+  )
+
+ols_summary
+```
+
+```{r ols-slope-distribution, fig.width=7, fig.height=4.5}
+ols_slope_plot <- ggplot(ols_calibration, aes(x = slope)) +
+  geom_histogram(bins = 30, fill = "#005f73", color = "white") +
+  geom_vline(xintercept = 0, linetype = "dashed", color = "#9b2226") +
+  labs(
+    title = "Distribution of OLS Sr/Ca-SST slopes across records",
+    subtitle = "All physically valid calibrations fall left of the dashed zero line",
+    x = "OLS slope (mmol/mol per °C)", y = "Number of records"
+  ) +
+  theme_bw()
+
+ols_slope_plot
+```
+
+A first look at the per-record OLS coefficients:
+
+```{r ols-table-preview}
+ols_calibration |>
+  dplyr::select(
+    record_id, slope, slope_se, intercept, intercept_se, r_squared,
+    negative_srca_sst_relationship, n, calibration_status
+  ) |>
+  dplyr::arrange(slope)
+```
+
+## Weighted least squares
+
+Following DeLong et al. [-@delong2011drytortugassrca], WLS is appropriate only
+when measurement-uncertainty fields are available to form the weights. The
+pipeline applies WLS only for records with documented uncertainty, so the WLS
+table may be empty when the compiled records lack the required error fields. This
+is reported transparently rather than fabricating weights.
+
+```{r wls-summary}
+wls_calibration <- readr::read_csv(pp$wls_csv)
+
+if (nrow(wls_calibration) == 0) {
+  message("WLS calibration table is empty: no records carried documented ",
+          "measurement uncertainty sufficient to weight the regression.")
+  wls_summary <- tibble::tibble(
+    n_records = 0L,
+    note = "No WLS fits; uncertainty fields not documented for these records."
+  )
+} else {
+  wls_summary <- wls_calibration |>
+    dplyr::summarise(
+      n_records = dplyr::n_distinct(record_id),
+      n_negative_slope = sum(negative_srca_sst_relationship, na.rm = TRUE),
+      median_slope = median(slope, na.rm = TRUE),
+      median_r_squared = median(r_squared, na.rm = TRUE)
+    )
+}
+
+wls_summary
+```
+
+# Chapter 3: Bayesian calibration
+
+The Bayesian calibration mirrors the PyMC approach of Khider
+[@khiderdrytortugascalibration]: priors constrain the slope to be negative and
+the intercept to a physically plausible range, and the NUTS sampler returns a
+posterior distribution of calibration parameters per record
+[@salvatier2016pymc3]. Convergence is assessed with R-hat, effective sample size
+(ESS), and divergence counts via ArviZ [@kumar2019arviz].
+
+```{r bayesian-summary}
+bayesian_summary <- readr::read_csv(pp$bayesian_summary_csv)
+
+bayesian_diagnostics <- bayesian_summary |>
+  dplyr::summarise(
+    n_records = dplyr::n_distinct(record_id),
+    n_bayesian_pass = sum(bayesian_status == "pass", na.rm = TRUE),
+    max_rhat = max(rhat_max, na.rm = TRUE),
+    min_ess_bulk = min(ess_bulk_min, na.rm = TRUE),
+    min_ess_tail = min(ess_tail_min, na.rm = TRUE),
+    total_divergences = sum(divergence_count, na.rm = TRUE),
+    n_use_for_reconstruction = sum(use_for_reconstruction, na.rm = TRUE)
+  )
+
+bayesian_diagnostics
+```
+
+The posterior slopes should be tightly negative across records, consistent with
+the OLS fits and with coral Sr/Ca thermodynamics.
+
+```{r bayesian-slope-intercept, fig.width=8, fig.height=5}
+bayesian_slope_plot <- bayesian_summary |>
+  dplyr::arrange(slope_mean) |>
+  dplyr::mutate(rank = dplyr::row_number()) |>
+  ggplot(aes(x = rank, y = slope_mean)) +
+  geom_errorbar(
+    aes(ymin = slope_mean - slope_sd, ymax = slope_mean + slope_sd),
+    width = 0, color = "gray60"
+  ) +
+  geom_point(size = 1, color = "#005f73") +
+  geom_hline(yintercept = 0, linetype = "dashed", color = "#9b2226") +
+  labs(
+    title = "Posterior Sr/Ca-SST slope by record",
+    subtitle = "Points are posterior means; bars are +/- 1 posterior SD",
+    x = "Record (ranked by posterior mean slope)",
+    y = "Posterior slope (mmol/mol per °C)"
+  ) +
+  theme_bw()
+
+bayesian_slope_plot
+```
+
+## Reconstruction screen
+
+Not every converged record is retained for reconstruction. The calibration
+status table records which records pass the reconstruction screen (positive
+proxy-SST overlap, negative slope, acceptable diagnostics) and therefore feed the
+posterior SST ensemble.
+
+```{r reconstruction-screen}
+calibration_status <- readr::read_csv(pp$calibration_status_csv)
+
+screen_counts <- calibration_status |>
+  dplyr::count(reconstruction_screen_status, use_for_reconstruction) |>
+  dplyr::arrange(dplyr::desc(use_for_reconstruction))
+
+screen_counts
+```
+
+## Species-aware calibration summary
+
+Per the DeLong et al. methodology, calibrations are fit **at the record level
+first**, and species behavior is summarized **second** — species are never pooled
+into one calibration for reconstruction. The table below summarizes the
+record-level Bayesian slopes and intercepts by species and compares them with the
+DeLong et al. species benchmarks. *S. siderea* is expected to show a steeper
+(more negative) Sr/Ca-SST slope than *O./M. faveolata*.
+
+```{r species-summary}
+delong_benchmarks <- tibble::tibble(
+  species_group = c("S. siderea", "O./M. faveolata"),
+  delong_slope = c(-0.042, -0.027),
+  delong_intercept = c(10.070, 9.893)
+)
+
+species_summary <- bayesian_summary |>
+  dplyr::filter(use_for_reconstruction %in% c(TRUE, "True", "TRUE")) |>
+  dplyr::mutate(
+    species_group = dplyr::case_when(
+      grepl("Siderastrea", species) ~ "S. siderea",
+      grepl("Orbicella|Montastraea|faveolata", species) ~ "O./M. faveolata",
+      TRUE ~ "other"
+    )
+  ) |>
+  dplyr::group_by(species_group) |>
+  dplyr::summarise(
+    n_records = dplyr::n(),
+    median_slope = median(slope_mean, na.rm = TRUE),
+    median_intercept = median(intercept_mean, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  dplyr::left_join(delong_benchmarks, by = "species_group") |>
+  dplyr::arrange(species_group)
+
+species_summary
+```
+
+The seasonal-amplitude and interannual-fidelity diagnostics that distinguish the
+two species (and the per-record seasonal QC that must precede annual averaging)
+are developed in notebook `08`.
+
+# Chapter 4: SST reconstructions for all records
+
+The posterior SST ensemble is the central reconstruction product. For each
+passing record, the pipeline draws calibration parameters from the posterior,
+inverts the calibration ($\mathrm{SST} = (\mathrm{Sr/Ca} -
+\text{intercept}) / \text{slope}$), and stores an ensemble of plausible SST
+histories. Here we read that ensemble, summarize it per observation, and render
+the reconstructions for every record.
+
+## Read the posterior SST ensemble
+
+```{r read-ensemble}
+nc <- ncdf4::nc_open(pp$posterior_ensemble_nc)
+
+# posterior_sst is [ensemble_member, observation].
+posterior_sst <- ncdf4::ncvar_get(nc, "posterior_sst")
+ens_record_id <- ncdf4::ncvar_get(nc, "record_id")
+ens_year <- ncdf4::ncvar_get(nc, "year")
+ncdf4::nc_close(nc)
+
+ensemble_dims <- tibble::tibble(
+  n_ensemble_members = dim(posterior_sst)[1],
+  n_observations = dim(posterior_sst)[2],
+  n_records = dplyr::n_distinct(ens_record_id)
+)
+
+ensemble_dims
+```
+
+## Per-observation posterior summary
+
+For each matched observation we summarize the ensemble with the posterior mean
+and the 2.5th and 97.5th percentiles (a 95% credible envelope).
+
+```{r ensemble-observation-summary}
+obs_summary <- tibble::tibble(
+  record_id = as.character(ens_record_id),
+  year = as.numeric(ens_year),
+  posterior_sst_mean = apply(posterior_sst, 2, mean),
+  posterior_sst_p025 = apply(posterior_sst, 2, quantile, probs = 0.025, names = FALSE),
+  posterior_sst_p975 = apply(posterior_sst, 2, quantile, probs = 0.975, names = FALSE)
+) |>
+  dplyr::arrange(record_id, year)
+
+# Attach site and species labels from the reconstruction summary.
+reconstruction_summary <- readr::read_csv(pp$reconstruction_summary_csv)
+
+obs_summary <- obs_summary |>
+  dplyr::left_join(
+    reconstruction_summary |>
+      dplyr::select(record_id, record_class, site_name, species),
+    by = "record_id"
+  )
+
+# Persist the tidy all-record reconstruction time series for downstream use.
+readr::write_csv(obs_summary, pp$posterior_timeseries_csv)
+
+dplyr::glimpse(obs_summary)
+```
+
+## Per-record reconstruction summary
+
+```{r record-reconstruction-summary}
+report_record_summary <- obs_summary |>
+  dplyr::group_by(record_id, record_class, site_name, species) |>
+  dplyr::summarise(
+    n_observations = dplyr::n(),
+    year_start = min(year, na.rm = TRUE),
+    year_end = max(year, na.rm = TRUE),
+    posterior_sst_mean = mean(posterior_sst_mean, na.rm = TRUE),
+    posterior_sst_p025 = mean(posterior_sst_p025, na.rm = TRUE),
+    posterior_sst_p975 = mean(posterior_sst_p975, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  dplyr::arrange(record_id)
+
+readr::write_csv(report_record_summary, pp$report_record_summary_csv)
+
+report_record_summary
+```
+
+## SST reconstructions for every record
+
+The small-multiple figure below shows the posterior SST reconstruction for
+**every passing record**: the posterior mean line with its 95% credible envelope.
+This is the all-record analogue of the single-site Dry Tortugas reconstruction.
+
+```{r all-records-reconstruction, fig.width=14, fig.height=18}
+all_records_plot <- ggplot(obs_summary, aes(x = year)) +
+  geom_ribbon(
+    aes(ymin = posterior_sst_p025, ymax = posterior_sst_p975),
+    fill = "#94d2bd", alpha = 0.6
+  ) +
+  geom_line(aes(y = posterior_sst_mean), color = "#005f73", linewidth = 0.3) +
+  facet_wrap(~ record_id, scales = "free", ncol = 6) +
+  labs(
+    title = "Posterior SST reconstructions for all screened CoralHydro2k records",
+    subtitle = "Line: posterior mean. Band: 95% credible envelope. SST from inverted Sr/Ca calibration.",
+    x = "Year (CE)", y = "Reconstructed SST (°C)",
+    caption = paste0(
+      "Calibration: Bayesian Sr/Ca-SST (PyMC). Target: ERSSTv6. ",
+      "Records shown: ", dplyr::n_distinct(obs_summary$record_id), "."
+    )
+  ) +
+  theme_bw(base_size = 8) +
+  theme(strip.text = element_text(size = 6))
+
+all_records_plot
+
+ggsave(
+  filename = pp$all_records_sst_png,
+  plot = all_records_plot,
+  width = 14, height = 18, dpi = 200, limitsize = FALSE
+)
+```
+
+## Ensemble-trace view for example records
+
+The summary figure collapses the ensemble to a mean and envelope. To show the
+ensemble itself, as in the Dry Tortugas example, the next figure plots individual
+member traces for a few records. Closely spaced traces indicate a high
+signal-to-noise calibration; fanned traces indicate larger reconstruction
+uncertainty.
+
+```{r example-ensemble-traces, fig.width=12, fig.height=8}
+# Choose up to four example records with the longest reconstructions.
+example_records <- reconstruction_summary |>
+  dplyr::arrange(dplyr::desc(n_observations)) |>
+  dplyr::slice_head(n = 4) |>
+  dplyr::pull(record_id)
+
+# Build a tidy long table of a subset of member traces for those records.
+n_traces <- min(15, dim(posterior_sst)[1])
+trace_member_idx <- round(seq(1, dim(posterior_sst)[1], length.out = n_traces))
+
+obs_index <- which(as.character(ens_record_id) %in% example_records)
+
+traces_long <- lapply(trace_member_idx, function(m) {
+  tibble::tibble(
+    record_id = as.character(ens_record_id)[obs_index],
+    year = as.numeric(ens_year)[obs_index],
+    member = m,
+    sst = posterior_sst[m, obs_index]
+  )
+}) |>
+  dplyr::bind_rows() |>
+  dplyr::arrange(record_id, member, year)
+
+example_traces_plot <- ggplot(
+  traces_long,
+  aes(x = year, y = sst, group = member)
+) +
+  geom_line(alpha = 0.35, linewidth = 0.25, color = "#0a9396") +
+  facet_wrap(~ record_id, scales = "free", ncol = 2) +
+  labs(
+    title = "Posterior SST ensemble traces for example records",
+    subtitle = paste0(n_traces, " posterior member traces per record"),
+    x = "Year (CE)", y = "Reconstructed SST (°C)"
+  ) +
+  theme_bw()
+
+example_traces_plot
+
+ggsave(
+  filename = pp$example_traces_png,
+  plot = example_traces_plot,
+  width = 12, height = 8, dpi = 200
+)
+```
+
+# Output checks
+
+```{r output-checks}
+expected_outputs <- c(
+  pp$posterior_timeseries_csv,
+  pp$report_record_summary_csv,
+  pp$all_records_sst_png,
+  pp$example_traces_png
+)
+
+output_check <- tibble::tibble(
+  path = expected_outputs,
+  exists = file.exists(expected_outputs),
+  size_bytes = ifelse(file.exists(expected_outputs), file.info(expected_outputs)$size, NA_real_)
+)
+
+output_check
+
+if (any(!output_check$exists)) {
+  stop("One or more expected report outputs are missing.", call. = FALSE)
+}
+
+# Sanity gate: the number of reconstructed records in this report should match
+# the number of records the pipeline retained for reconstruction.
+n_report_records <- dplyr::n_distinct(obs_summary$record_id)
+n_pipeline_records <- nrow(reconstruction_summary)
+
+reconstruction_consistency <- tibble::tibble(
+  n_records_in_report = n_report_records,
+  n_records_in_pipeline_summary = n_pipeline_records,
+  consistent = n_report_records == n_pipeline_records
+)
+
+reconstruction_consistency
+
+if (!reconstruction_consistency$consistent) {
+  stop(
+    "Reconstructed record count in this report does not match the pipeline ",
+    "reconstruction summary. Re-run the Python calibration workflow.",
+    call. = FALSE
+  )
+}
+```
+
+# Interpretation
+
+The reconstructions above are produced by inverting record-specific Bayesian
+Sr/Ca-SST calibrations and propagating the full posterior into an ensemble. Two
+points follow the Dry Tortugas example and apply at database scale:
+
+- **Uncertainty is record-dependent.** Records with long, well-sampled overlap
+  and tight posteriors give narrow credible envelopes; short or noisy records
+  give wide ones. The 95% envelope in each panel makes this explicit.
+- **Reconstructions are screened, not universal.** Only records passing the
+  negative-slope, overlap, and convergence gates appear. $\delta^{18}$O-only
+  records are excluded because $\delta^{18}$O mixes temperature and seawater
+  $\delta^{18}$O and is not a pure SST proxy here.
+
+Downstream analyses (regional compositing, anomaly detection relative to a
+reference period, spectral analysis) should be run **per ensemble member** and
+then summarized, so that calibration uncertainty propagates into the final
+conclusions rather than being collapsed prematurely to a single mean series.
+
+# Reproducibility information
+
+```{r r-environment}
+r_environment <- tibble::tibble(
+  item = c("R version", "Platform", "Operating system", "Time zone", "Render date"),
+  value = c(
+    R.version.string,
+    R.version$platform,
+    paste(Sys.info()[["sysname"]], Sys.info()[["release"]]),
+    Sys.timezone(),
+    as.character(Sys.Date())
+  )
+)
+
+r_environment
+```
+
+```{r package-versions}
+package_versions <- tibble::tibble(
+  package = required_packages,
+  version = vapply(
+    required_packages,
+    function(pkg) as.character(utils::packageVersion(pkg)),
+    character(1)
+  )
+)
+
+package_versions
+```
+
+# References

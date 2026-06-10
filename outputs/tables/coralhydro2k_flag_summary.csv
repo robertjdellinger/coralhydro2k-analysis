@@ -1,0 +1,2 @@
+n_records,n_evaporation_flagged,n_d18o_correction_flagged,n_with_d18o_correction_value,n_salinity_outside_broad_ocean_range,n_d18o_outside_broad_screening_range,n_temperature_outside_broad_ocean_range
+16096,183,1235,55,0,0,1

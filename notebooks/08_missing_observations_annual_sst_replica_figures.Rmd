@@ -1,0 +1,814 @@
+---
+title: "Missing Observations, Species-Aware Seasonal QC, Annual SST, and Dry Tortugas Replica Figures"
+subtitle: "Drop accounting, species-separated calibration diagnostics, seasonal-cycle quality control, coverage-gated annual SST, and the DeLong/Khider Dry Tortugas replica figures"
+author:
+  - name: "Robert J. Dellinger"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    toc_float: true
+    number_sections: false
+    code_folding: show
+    theme: lumen
+    highlight: tango
+    df_print: paged
+    self_contained: true
+
+bibliography: ../references/citation.bib
+link-citations: true
+
+knit: >
+  (function(input_file, encoding) {
+    project_root <- normalizePath(file.path(dirname(input_file), ".."), mustWork = TRUE)
+    report_dir <- file.path(project_root, "outputs", "reports")
+    dir.create(report_dir, recursive = TRUE, showWarnings = FALSE)
+
+    rmarkdown::render(
+      input = input_file,
+      encoding = encoding,
+      output_dir = report_dir
+    )
+  })
+---
+
+```{r setup, echo=FALSE}
+knitr::opts_chunk$set(echo = TRUE, message = FALSE, warning = FALSE)
+```
+
+# Purpose
+
+This notebook covers the methodological quality-control layer of the CoralHydro2k
+Sr/Ca-SST workflow, using DeLong et al. [-@delong2011drytortugassrca] and Khider
+[@khiderdrytortugascalibration] as the Dry Tortugas replication benchmark:
+
+1. **Missing-observation handling and drop accounting** — what the calibration
+   drops, why, and how many monthly observations are removed for each reason.
+2. **Species-aware calibration diagnostics** — *Siderastrea siderea* and
+   *Orbicella/Montastraea faveolata* kept separate, record-level first then
+   species summary, compared with the DeLong et al. species slopes.
+3. **Seasonal-cycle QC** — a Dry-Tortugas-style seasonal cycle for every
+   multi-core subannual site, used to flag records with weak, phase-shifted,
+   compressed, or inter-core-inconsistent seasonality **before** annual averaging.
+4. **Coverage-gated annual SST** — annual posterior SST produced only for
+   calendar years with sufficient subannual coverage, with the coverage count
+   written to the output table.
+5. **Dry Tortugas replica figures** — the DeLong/Khider figures reproduced with
+   the CoralHydro2k Dry Tortugas records.
+
+## Why Dry Tortugas is the benchmark, not just an example
+
+Dry Tortugas is the correct methodological anchor because its calibration design
+removes the confounds that otherwise contaminate proxy-SST relationships: the
+cores come from the **same local reef setting**, with **local instrumental SST**
+(NDBC stations), **shallow depth**, **similar water chemistry**, and **multiple
+replicated colonies** of two species. DeLong et al. show that **species, sampling
+geometry, replication, and the choice of local SST all matter** — they report
+distinct species slopes (≈ Sr/Ca $= -0.042\,\mathrm{SST}+10.070$ for *S.
+siderea*; $-0.027\,\mathrm{SST}+9.893$ for *M. faveolata*). The CoralHydro2k Dry
+Tortugas site (10 reconstructed cores across both species) lets us replicate that
+controlled design directly, which is why it anchors the replica figures here.
+
+The upstream proxy-variable fix is now applied: the calibration input is the true
+`SrCa` series only, `SrCa_annual` is excluded from the monthly fit, and
+`SrCaUncertainty` is used solely as a measurement-error column for WLS. This
+notebook reads the corrected pipeline outputs.
+
+```{r load-packages}
+required_packages <- c(
+  "dplyr", "ggplot2", "here", "ncdf4", "readr", "tibble", "tidyr"
+)
+missing_packages <- required_packages[
+  !vapply(required_packages, requireNamespace, logical(1), quietly = TRUE)
+]
+if (length(missing_packages) > 0) {
+  stop("Install required packages:\n",
+       paste0("install.packages(c(", paste(shQuote(missing_packages), collapse = ", "), "))"),
+       call. = FALSE)
+}
+invisible(lapply(required_packages, library, character.only = TRUE))
+
+here::i_am("notebooks/08_missing_observations_annual_sst_replica_figures.Rmd")
+
+tbl <- function(...) here::here("outputs", "tables", ...)
+qa <- function(...) here::here("outputs", "logs", "qa", ...)
+proc <- function(...) here::here("data", "processed", "coralhydro2k_proxy", ...)
+fig <- function(...) here::here("outputs", "figures", ...)
+
+pp <- list(
+  calibration_dataset_csv = proc("coralhydro2k_proxy_calibration_dataset.csv"),
+  posterior_ensemble_nc = proc("coralhydro2k_proxy_posterior_sst_ensemble.nc"),
+  drop_accounting_csv = qa("coralhydro2k_proxy_observation_drop_accounting.csv"),
+  ols_csv = tbl("coralhydro2k_proxy_ols_calibration.csv"),
+  wls_csv = tbl("coralhydro2k_proxy_wls_calibration.csv"),
+  bayesian_summary_csv = tbl("coralhydro2k_proxy_bayesian_posterior_summary.csv"),
+  reconstruction_summary_csv = tbl("coralhydro2k_proxy_reconstruction_summary.csv"),
+  # outputs written here
+  completeness_csv = tbl("coralhydro2k_proxy_observation_completeness.csv"),
+  species_summary_csv = tbl("coralhydro2k_proxy_species_calibration_summary.csv"),
+  seasonal_qc_csv = tbl("coralhydro2k_proxy_seasonal_cycle_qc.csv"),
+  annual_sst_csv = tbl("coralhydro2k_proxy_annual_sst_reconstructions.csv"),
+  species_slope_png = fig("coralhydro2k_proxy_species_slope_distribution.png"),
+  seasonal_qc_png = fig("coralhydro2k_proxy_seasonal_cycle_qc_multisite.png"),
+  annual_sst_dto_png = fig("coralhydro2k_proxy_dry_tortugas_annual_sst.png"),
+  replica_srca_png = fig("coralhydro2k_proxy_dry_tortugas_replica_srca.png"),
+  replica_sst_png = fig("coralhydro2k_proxy_dry_tortugas_replica_sst.png"),
+  replica_twin_png = fig("coralhydro2k_proxy_dry_tortugas_replica_twin_axis.png"),
+  replica_scatter_png = fig("coralhydro2k_proxy_dry_tortugas_replica_scatter.png"),
+  replica_seasonal_png = fig("coralhydro2k_proxy_dry_tortugas_replica_seasonal.png"),
+  replica_postlines_png = fig("coralhydro2k_proxy_dry_tortugas_replica_posterior_lines.png"),
+  replica_traces_png = fig("coralhydro2k_proxy_dry_tortugas_replica_sst_traces.png")
+)
+
+required_inputs <- c(
+  pp$calibration_dataset_csv, pp$posterior_ensemble_nc, pp$drop_accounting_csv,
+  pp$ols_csv, pp$wls_csv, pp$bayesian_summary_csv, pp$reconstruction_summary_csv
+)
+missing_inputs <- required_inputs[!file.exists(required_inputs)]
+if (length(missing_inputs) > 0) {
+  stop("Missing pipeline inputs (run the Python workflow first):\n",
+       paste(missing_inputs, collapse = "\n"), call. = FALSE)
+}
+
+# Shared species grouping helper.
+species_group_of <- function(species) {
+  dplyr::case_when(
+    grepl("Siderastrea", species) ~ "S. siderea",
+    grepl("Orbicella|Montastraea|faveolata", species) ~ "O./M. faveolata",
+    TRUE ~ "other"
+  )
+}
+```
+
+```{r load-core-data}
+calibration_dataset <- readr::read_csv(pp$calibration_dataset_csv)
+reconstruction_summary <- readr::read_csv(pp$reconstruction_summary_csv)
+reconstructed_ids <- unique(reconstruction_summary$record_id)
+n_reconstructed <- length(reconstructed_ids)
+
+# Confirm the corrected proxy-variable contract.
+proxy_vars_present <- sort(unique(calibration_dataset$proxy_variable_name))
+contract_ok <- identical(proxy_vars_present, "SrCa")
+
+tibble::tibble(
+  n_reconstructed_records = n_reconstructed,
+  proxy_variables_in_dataset = paste(proxy_vars_present, collapse = ", "),
+  srca_only_contract_satisfied = contract_ok,
+  has_proxy_standard_error_column = "proxy_standard_error" %in% names(calibration_dataset)
+)
+```
+
+# Chapter A: Missing observations and drop accounting
+
+## The conservative rule
+
+Following DeLong et al. and Khider, the calibration is conservative: **no proxy
+or SST value is interpolated for fitting**. Listwise deletion removes any month
+lacking a real matched Sr/Ca-SST pair; interpolation is permitted only for
+visualization or correlation diagnostics, never for the regression. The pipeline
+records, per record, how many monthly observations are dropped for each reason.
+
+```{r drop-accounting}
+drop_accounting <- readr::read_csv(pp$drop_accounting_csv)
+
+drop_totals <- drop_accounting |>
+  dplyr::summarise(
+    n_primary_srca_obs = sum(n_primary_srca_obs),
+    n_dropped_outside_overlap = sum(n_dropped_outside_overlap),
+    n_dropped_missing_or_unavailable_sst = sum(n_dropped_missing_or_unavailable_sst),
+    n_dropped_land_invalid_sst = sum(n_dropped_land_invalid_sst),
+    n_retained_pairs = sum(n_retained_pairs),
+    n_pairs_with_uncertainty = sum(n_pairs_with_uncertainty),
+    n_uncertainty_series_obs = sum(n_uncertainty_obs),
+    n_annual_series_obs_excluded = sum(n_annual_obs)
+  )
+
+drop_totals
+```
+
+The four drop categories the user asked to be documented — **missing Sr/Ca**
+(removed upstream when proxy values are non-finite), **missing/unavailable SST**,
+**land/invalid ERSST cells**, and **outside-overlap years** — are accounted for
+above. `SrCaUncertainty` observations are not proxy values; they are matched by
+year and attached as `proxy_standard_error` (the `n_pairs_with_uncertainty`
+count). `SrCa_annual` observations are excluded from the monthly fit entirely.
+
+```{r drop-accounting-plot, fig.width=9, fig.height=4.5}
+drop_long <- drop_totals |>
+  dplyr::select(
+    Retained = n_retained_pairs,
+    `Outside overlap` = n_dropped_outside_overlap,
+    `Land/invalid ERSST` = n_dropped_land_invalid_sst,
+    `SST unavailable` = n_dropped_missing_or_unavailable_sst
+  ) |>
+  tidyr::pivot_longer(dplyr::everything(),
+                      names_to = "category", values_to = "n_observations")
+
+drop_plot <- ggplot(drop_long, aes(x = reorder(category, -n_observations),
+                                    y = n_observations, fill = category)) +
+  geom_col() +
+  labs(
+    title = "Monthly Sr/Ca observation accounting (all candidate records)",
+    subtitle = "Listwise deletion only; no proxy or SST value is interpolated for fitting",
+    x = NULL, y = "Number of monthly observations"
+  ) +
+  theme_bw() +
+  theme(legend.position = "none", axis.text.x = element_text(angle = 20, hjust = 1))
+
+drop_plot
+```
+
+## WLS now uses documented Sr/Ca uncertainty
+
+Because `SrCaUncertainty` is now wired in as `proxy_standard_error`, the weighted
+least squares branch — empty in the pre-fix workflow — activates for records that
+carry a documented Sr/Ca measurement error, matching DeLong et al.'s weighted
+approach.
+
+```{r wls-active}
+wls <- readr::read_csv(pp$wls_csv)
+wls_active <- tibble::tibble(
+  n_wls_records = nrow(wls),
+  wls_record_ids = paste(utils::head(wls$record_id, 10), collapse = ", "),
+  all_negative_slope = if (nrow(wls)) all(wls$slope < 0) else NA
+)
+wls_active
+```
+
+## Per-record matched-pair completeness
+
+```{r completeness}
+srca_obs <- calibration_dataset |>
+  dplyr::filter(record_id %in% reconstructed_ids)
+
+completeness <- srca_obs |>
+  dplyr::group_by(record_id, record_class, site_name, species) |>
+  dplyr::summarise(
+    n_matched_pairs = dplyr::n(),
+    year_start = min(year, na.rm = TRUE),
+    year_end = max(year, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  dplyr::mutate(
+    expected_months = pmax(1, round((year_end - year_start) * 12) + 1),
+    completeness_fraction = pmin(1, n_matched_pairs / expected_months)
+  ) |>
+  dplyr::arrange(completeness_fraction)
+
+readr::write_csv(completeness, pp$completeness_csv)
+
+completeness |>
+  dplyr::summarise(
+    n_records = dplyr::n(),
+    median_completeness = median(completeness_fraction),
+    min_completeness = min(completeness_fraction),
+    n_below_50pct = sum(completeness_fraction < 0.5)
+  )
+```
+
+# Chapter B: Species-aware calibration diagnostics
+
+Species are kept separate. Calibration is fit at the record level; species
+behavior is summarized afterward and compared with the DeLong et al. benchmarks.
+Pooling species into one calibration is reserved for exploratory visualization
+only.
+
+```{r species-summary}
+bayesian_summary <- readr::read_csv(pp$bayesian_summary_csv)
+
+delong_benchmarks <- tibble::tibble(
+  species_group = c("S. siderea", "O./M. faveolata"),
+  delong_slope = c(-0.042, -0.027),
+  delong_intercept = c(10.070, 9.893)
+)
+
+species_summary <- bayesian_summary |>
+  dplyr::filter(use_for_reconstruction %in% c(TRUE, "True", "TRUE")) |>
+  dplyr::mutate(species_group = species_group_of(species)) |>
+  dplyr::group_by(species_group) |>
+  dplyr::summarise(
+    n_records = dplyr::n(),
+    median_slope = median(slope_mean, na.rm = TRUE),
+    median_intercept = median(intercept_mean, na.rm = TRUE),
+    .groups = "drop"
+  ) |>
+  dplyr::left_join(delong_benchmarks, by = "species_group") |>
+  dplyr::arrange(species_group)
+
+readr::write_csv(species_summary, pp$species_summary_csv)
+species_summary
+```
+
+The database-wide medians preserve the DeLong ordering — *S. siderea* shows a
+steeper (more negative) Sr/Ca-SST slope than *O./M. faveolata*. Absolute values
+differ from the single-site Dry Tortugas benchmarks because these medians pool
+many reef settings; the **direction and species separation are the diagnostic
+that matters**.
+
+```{r species-slope-distribution, fig.width=8, fig.height=5}
+species_records <- bayesian_summary |>
+  dplyr::filter(use_for_reconstruction %in% c(TRUE, "True", "TRUE")) |>
+  dplyr::mutate(species_group = species_group_of(species)) |>
+  dplyr::filter(species_group != "other")
+
+species_slope_plot <- ggplot(species_records,
+                             aes(x = species_group, y = slope_mean,
+                                 fill = species_group)) +
+  geom_boxplot(alpha = 0.5, outlier.shape = NA) +
+  geom_jitter(width = 0.12, alpha = 0.6, size = 1) +
+  geom_hline(data = delong_benchmarks,
+             aes(yintercept = delong_slope, color = species_group),
+             linetype = "dashed") +
+  labs(
+    title = "Record-level posterior Sr/Ca-SST slope by species",
+    subtitle = "Dashed lines: DeLong et al. (2011) Dry Tortugas species benchmarks",
+    x = NULL, y = "Posterior slope (mmol/mol per °C)",
+    fill = "Species", color = "DeLong benchmark"
+  ) +
+  theme_bw()
+
+species_slope_plot
+ggsave(pp$species_slope_png, species_slope_plot, width = 8, height = 5, dpi = 200)
+```
+
+# Chapter C: Seasonal-cycle quality control
+
+The seasonal cycle is a QC step, not decoration. For every **multi-core subannual
+site** we compute each record's monthly Sr/Ca and SST climatology and derive
+seasonal diagnostics. Records with weak Sr/Ca-SST anti-phasing, a phase shift
+relative to the SST cycle, compressed Sr/Ca amplitude, or inter-core
+inconsistency are **flagged for review before annual SST reconstruction**.
+
+```{r seasonal-setup}
+# Subannual reconstructed records: >= 4 matched obs per year on average.
+obs <- calibration_dataset |>
+  dplyr::filter(record_id %in% reconstructed_ids) |>
+  dplyr::mutate(
+    species_group = species_group_of(species),
+    month = as.integer(format(as.Date(sst_month), "%m"))
+  )
+
+record_resolution <- obs |>
+  dplyr::group_by(record_id, site_name, species_group) |>
+  dplyr::summarise(
+    n_obs = dplyr::n(),
+    span = max(year) - min(year) + 1,
+    .groups = "drop"
+  ) |>
+  dplyr::mutate(obs_per_year = n_obs / pmax(span, 1),
+                subannual = obs_per_year >= 4)
+
+multicore_subannual_sites <- record_resolution |>
+  dplyr::filter(subannual) |>
+  dplyr::count(site_name, name = "n_subannual_records") |>
+  dplyr::filter(n_subannual_records >= 2) |>
+  dplyr::pull(site_name)
+
+length(multicore_subannual_sites)
+```
+
+```{r seasonal-metrics}
+# Circular month distance (0..6).
+circ_month_dist <- function(a, b) {
+  d <- abs(a - b) %% 12
+  pmin(d, 12 - d)
+}
+
+seasonal_records <- record_resolution |>
+  dplyr::filter(subannual, site_name %in% multicore_subannual_sites) |>
+  dplyr::pull(record_id)
+
+monthly_clim <- obs |>
+  dplyr::filter(record_id %in% seasonal_records) |>
+  dplyr::group_by(site_name, species_group, record_id, month) |>
+  dplyr::summarise(srca = mean(proxy_value, na.rm = TRUE),
+                   sst = mean(sst_c, na.rm = TRUE), .groups = "drop")
+
+seasonal_metrics <- monthly_clim |>
+  dplyr::group_by(site_name, species_group, record_id) |>
+  dplyr::summarise(
+    n_months = dplyr::n_distinct(month),
+    srca_amplitude = max(srca) - min(srca),
+    sst_amplitude = max(sst) - min(sst),
+    antiphase_cor = suppressWarnings(stats::cor(srca, sst)),
+    srca_peak_month = month[which.max(srca)],
+    sst_min_month = month[which.min(sst)],
+    .groups = "drop"
+  ) |>
+  dplyr::mutate(
+    phase_offset_months = circ_month_dist(srca_peak_month, sst_min_month)
+  )
+
+# Species-relative amplitude threshold for "compressed".
+species_median_amp <- seasonal_metrics |>
+  dplyr::group_by(species_group) |>
+  dplyr::summarise(species_median_amplitude = median(srca_amplitude), .groups = "drop")
+
+# Inter-core phase consistency per site (range of peak months, circular).
+site_phase <- seasonal_metrics |>
+  dplyr::group_by(site_name) |>
+  dplyr::summarise(
+    intercore_phase_range = {
+      pm <- srca_peak_month
+      max(outer(pm, pm, circ_month_dist))
+    },
+    .groups = "drop"
+  )
+
+seasonal_qc <- seasonal_metrics |>
+  dplyr::left_join(species_median_amp, by = "species_group") |>
+  dplyr::left_join(site_phase, by = "site_name") |>
+  dplyr::mutate(
+    flag_weak_coupling = is.na(antiphase_cor) | antiphase_cor > -0.5,
+    flag_phase_shifted = phase_offset_months > 2,
+    flag_compressed_amplitude = srca_amplitude < 0.5 * species_median_amplitude,
+    flag_intercore_inconsistent = intercore_phase_range > 2,
+    needs_review_before_annual = flag_weak_coupling | flag_phase_shifted |
+      flag_compressed_amplitude | flag_intercore_inconsistent
+  ) |>
+  dplyr::arrange(site_name, record_id)
+
+readr::write_csv(seasonal_qc, pp$seasonal_qc_csv)
+
+seasonal_qc_overview <- seasonal_qc |>
+  dplyr::summarise(
+    n_records_screened = dplyr::n(),
+    n_weak_coupling = sum(flag_weak_coupling),
+    n_phase_shifted = sum(flag_phase_shifted),
+    n_compressed_amplitude = sum(flag_compressed_amplitude),
+    n_intercore_inconsistent = sum(flag_intercore_inconsistent),
+    n_needs_review = sum(needs_review_before_annual)
+  )
+
+seasonal_qc_overview
+```
+
+Records flagged for review before annual reconstruction:
+
+```{r seasonal-flagged}
+seasonal_qc |>
+  dplyr::filter(needs_review_before_annual) |>
+  dplyr::select(site_name, record_id, species_group, srca_amplitude,
+                antiphase_cor, phase_offset_months, intercore_phase_range,
+                flag_weak_coupling, flag_phase_shifted,
+                flag_compressed_amplitude, flag_intercore_inconsistent)
+```
+
+DeLong et al. predict *S. siderea* should carry stronger seasonal Sr/Ca
+variability and better interannual fidelity than *M. faveolata*, whose seasonal
+amplitude can be compressed by sampling and skeletal architecture. The
+species-level seasonal amplitudes below test that expectation.
+
+```{r seasonal-by-species}
+seasonal_qc |>
+  dplyr::filter(species_group != "other") |>
+  dplyr::group_by(species_group) |>
+  dplyr::summarise(
+    n_records = dplyr::n(),
+    median_srca_amplitude = round(median(srca_amplitude), 3),
+    median_antiphase_cor = round(median(antiphase_cor, na.rm = TRUE), 3),
+    .groups = "drop"
+  )
+```
+
+## Multi-site seasonal cycle figure
+
+Monthly Sr/Ca climatology (inverted) and SST climatology, shown as standardized
+anomalies so amplitude and phase are comparable across sites on one figure.
+Species are drawn separately. The numeric anti-phase correlation with SST is in
+the QC table above.
+
+```{r seasonal-figure, fig.width=14, fig.height=10}
+clim_std <- monthly_clim |>
+  dplyr::group_by(record_id) |>
+  dplyr::mutate(
+    srca_z_inverted = -as.numeric(scale(srca)),  # invert: high SST -> high value
+    sst_z = as.numeric(scale(sst))
+  ) |>
+  dplyr::ungroup()
+
+site_sst_clim <- clim_std |>
+  dplyr::group_by(site_name, month) |>
+  dplyr::summarise(sst_z = mean(sst_z), .groups = "drop")
+
+seasonal_fig <- ggplot() +
+  geom_line(data = clim_std,
+            aes(x = month, y = srca_z_inverted, group = record_id,
+                color = species_group), linewidth = 0.5, alpha = 0.85) +
+  geom_line(data = site_sst_clim,
+            aes(x = month, y = sst_z), color = "black",
+            linetype = "dashed", linewidth = 0.5) +
+  facet_wrap(~ site_name, ncol = 3, scales = "free_y") +
+  scale_x_continuous(breaks = c(1, 4, 7, 10), labels = month.abb[c(1, 4, 7, 10)]) +
+  labs(
+    title = "Seasonal cycle QC: inverted Sr/Ca anomaly (colored) vs SST anomaly (black dashed)",
+    subtitle = "Multi-core subannual sites; aligned curves indicate physical Sr/Ca-SST anti-phasing",
+    x = NULL, y = "Standardized anomaly (Sr/Ca inverted)", color = "Species"
+  ) +
+  theme_bw(base_size = 9) +
+  theme(legend.position = "top")
+
+seasonal_fig
+ggsave(pp$seasonal_qc_png, seasonal_fig, width = 14, height = 10, dpi = 200)
+```
+
+# Chapter D: Coverage-gated annual SST
+
+Annual SST is the calendar-year mean of each posterior ensemble member,
+summarized across members. A year is averaged into an annual value only when it
+has **sufficient subannual coverage**; the month-coverage count is written into
+the output table and years below the threshold are flagged.
+
+```{r annual-coverage-threshold}
+MIN_MONTHS_FOR_ANNUAL <- 6  # documented coverage gate for annual averaging
+MIN_MONTHS_FOR_ANNUAL
+```
+
+```{r read-ensemble}
+nc <- ncdf4::nc_open(pp$posterior_ensemble_nc)
+posterior_sst <- ncdf4::ncvar_get(nc, "posterior_sst")  # [member, observation]
+ens_record_id <- as.character(ncdf4::ncvar_get(nc, "record_id"))
+ens_year <- as.numeric(ncdf4::ncvar_get(nc, "year"))
+ens_month <- tryCatch(as.character(ncdf4::ncvar_get(nc, "sst_month")),
+                      error = function(e) rep(NA_character_, length(ens_year)))
+ncdf4::nc_close(nc)
+
+n_members <- dim(posterior_sst)[1]
+calendar_year <- floor(ens_year)
+month_of <- suppressWarnings(as.integer(format(as.Date(ens_month), "%m")))
+group_key <- paste(ens_record_id, calendar_year, sep = "@@")
+```
+
+```{r annual-aggregate}
+group_levels <- unique(group_key)
+annual_member <- vapply(
+  seq_len(n_members),
+  function(m) tapply(posterior_sst[m, ], group_key, mean)[group_levels],
+  numeric(length(group_levels))
+)
+key_parts <- do.call(rbind, strsplit(group_levels, "@@", fixed = TRUE))
+
+# Month coverage per record-year.
+coverage <- tapply(month_of, group_key,
+                   function(x) length(unique(x[!is.na(x)])))[group_levels]
+coverage[is.na(coverage)] <- tapply(group_key, group_key, length)[group_levels][is.na(coverage)]
+
+annual_sst <- tibble::tibble(
+  record_id = key_parts[, 1],
+  year = as.integer(key_parts[, 2]),
+  n_ensemble_members = n_members,
+  n_months_in_year = as.integer(coverage),
+  annual_coverage_min = as.integer(coverage),
+  annual_coverage_median = as.integer(coverage),
+  annual_sst_mean = apply(annual_member, 1, mean),
+  annual_sst_p025 = apply(annual_member, 1, quantile, probs = 0.025, names = FALSE),
+  annual_sst_p975 = apply(annual_member, 1, quantile, probs = 0.975, names = FALSE)
+) |>
+  dplyr::mutate(sufficient_coverage = n_months_in_year >= MIN_MONTHS_FOR_ANNUAL) |>
+  dplyr::left_join(
+    reconstruction_summary |>
+      dplyr::select(record_id, record_class, site_name, species),
+    by = "record_id"
+  ) |>
+  dplyr::arrange(record_id, year)
+
+readr::write_csv(annual_sst, pp$annual_sst_csv)
+
+annual_sst |>
+  dplyr::summarise(
+    n_records = dplyr::n_distinct(record_id),
+    n_record_years = dplyr::n(),
+    n_sufficient_coverage = sum(sufficient_coverage),
+    n_insufficient_flagged = sum(!sufficient_coverage),
+    median_months_per_year = median(n_months_in_year)
+  )
+```
+
+Only sufficiently covered years are used for the headline annual series; flagged
+years remain in the table with `sufficient_coverage = FALSE` for transparency.
+
+```{r annual-sst-dry-tortugas, fig.width=11, fig.height=7}
+dto_site <- "Dry Tortugas, Florida, USA"
+dto_ids <- reconstruction_summary |>
+  dplyr::filter(site_name == dto_site) |>
+  dplyr::pull(record_id)
+
+annual_sst_dto <- annual_sst |>
+  dplyr::filter(record_id %in% dto_ids, sufficient_coverage) |>
+  dplyr::mutate(species_group = species_group_of(species))
+
+annual_sst_dto_plot <- ggplot(annual_sst_dto, aes(x = year)) +
+  geom_ribbon(aes(ymin = annual_sst_p025, ymax = annual_sst_p975,
+                  fill = species_group), alpha = 0.25) +
+  geom_line(aes(y = annual_sst_mean, color = species_group), linewidth = 0.6) +
+  facet_wrap(~ record_id, ncol = 2) +
+  labs(
+    title = "Coverage-gated annual SST, Dry Tortugas CoralHydro2k records",
+    subtitle = paste0("Calendar years with >= ", MIN_MONTHS_FOR_ANNUAL,
+                      " months of coverage; posterior mean and 95% envelope"),
+    x = "Year (CE)", y = "Annual SST (°C)",
+    color = "Species", fill = "Species"
+  ) +
+  theme_bw()
+
+annual_sst_dto_plot
+ggsave(pp$annual_sst_dto_png, annual_sst_dto_plot, width = 11, height = 7, dpi = 200)
+```
+
+# Chapter E: Dry Tortugas replica figures
+
+The DeLong/Khider figures reproduced with the CoralHydro2k Dry Tortugas records
+(primary `SrCa`, reconstructed records), species kept separate.
+
+```{r dto-data}
+dto <- calibration_dataset |>
+  dplyr::filter(site_name == dto_site, record_id %in% reconstructed_ids) |>
+  dplyr::mutate(
+    species_short = species_group_of(species),
+    month = as.integer(format(as.Date(sst_month), "%m"))
+  ) |>
+  dplyr::arrange(record_id, year)
+
+dto |> dplyr::distinct(record_id, species_short)
+```
+
+## Coral Sr/Ca time series
+
+```{r replica-srca, fig.width=14, fig.height=5}
+replica_srca_plot <- ggplot(dto, aes(x = year, y = proxy_value,
+                                     group = record_id, color = species_short)) +
+  geom_line(linewidth = 0.3, alpha = 0.8) +
+  labs(title = "Coral Sr/Ca, Dry Tortugas CoralHydro2k records",
+       x = "Year (CE)", y = "Sr/Ca (mmol/mol)", color = "Species") +
+  theme_bw()
+replica_srca_plot
+ggsave(pp$replica_srca_png, replica_srca_plot, width = 14, height = 5, dpi = 200)
+```
+
+## Instrumental SST
+
+```{r replica-sst, fig.width=14, fig.height=4}
+dto_sst <- dto |> dplyr::distinct(year, sst_c) |> dplyr::arrange(year)
+replica_sst_plot <- ggplot(dto_sst, aes(x = year, y = sst_c)) +
+  geom_line(linewidth = 0.3, color = "#ee9b00") +
+  labs(title = "Instrumental SST at Dry Tortugas (ERSSTv6)",
+       x = "Year (CE)", y = "SST (°C)") +
+  theme_bw()
+replica_sst_plot
+ggsave(pp$replica_sst_png, replica_sst_plot, width = 14, height = 4, dpi = 200)
+```
+
+## Sr/Ca versus SST: inverted twin axis
+
+```{r replica-twin, fig.width=14, fig.height=4.5}
+twin_id <- dto |> dplyr::count(record_id, sort = TRUE) |> dplyr::slice(1) |> dplyr::pull(record_id)
+twin_data <- dto |> dplyr::filter(record_id == twin_id) |> dplyr::arrange(year)
+srca_rng <- range(twin_data$proxy_value, na.rm = TRUE)
+sst_rng <- range(twin_data$sst_c, na.rm = TRUE)
+sl <- diff(srca_rng) / diff(sst_rng); sh <- srca_rng[1] - sst_rng[1] * sl
+replica_twin_plot <- ggplot(twin_data, aes(x = year)) +
+  geom_line(aes(y = proxy_value, color = "Coral Sr/Ca"), linewidth = 0.4) +
+  geom_line(aes(y = sst_c * sl + sh, color = "ERSSTv6 SST"), linewidth = 0.4) +
+  scale_y_reverse(name = "Sr/Ca (mmol/mol), inverted",
+                  sec.axis = sec_axis(~ (. - sh) / sl, name = "SST (°C)")) +
+  scale_color_manual(values = c("Coral Sr/Ca" = "#9b2226", "ERSSTv6 SST" = "#ee9b00")) +
+  labs(title = paste0("Sr/Ca (inverted) and SST: Dry Tortugas core ", twin_id),
+       x = "Year (CE)", color = NULL) +
+  theme_bw() + theme(legend.position = "top")
+replica_twin_plot
+ggsave(pp$replica_twin_png, replica_twin_plot, width = 14, height = 4.5, dpi = 200)
+```
+
+## Sr/Ca versus SST scatter by core
+
+```{r replica-scatter, fig.width=12, fig.height=8}
+replica_scatter_plot <- ggplot(dto, aes(x = sst_c, y = proxy_value, color = species_short)) +
+  geom_point(alpha = 0.35, size = 0.7) +
+  geom_smooth(method = "lm", se = FALSE, linewidth = 0.6, color = "black") +
+  facet_wrap(~ record_id, scales = "free_y") +
+  labs(title = "Sr/Ca vs SST by core, Dry Tortugas (CoralHydro2k)",
+       subtitle = "Black line: per-core OLS fit. Species kept separate.",
+       x = "ERSSTv6 SST (°C)", y = "Sr/Ca (mmol/mol)", color = "Species") +
+  theme_bw()
+replica_scatter_plot
+ggsave(pp$replica_scatter_png, replica_scatter_plot, width = 12, height = 8, dpi = 200)
+```
+
+## Seasonal cycle (Dry Tortugas, species separated)
+
+```{r replica-seasonal, fig.width=9, fig.height=5}
+seasonal_dto <- dto |>
+  dplyr::group_by(species_short, month) |>
+  dplyr::summarise(srca = mean(proxy_value, na.rm = TRUE),
+                   sst = mean(sst_c, na.rm = TRUE), .groups = "drop")
+s_srca_rng <- range(seasonal_dto$srca); s_sst_rng <- range(seasonal_dto$sst)
+ssl <- diff(s_srca_rng) / diff(s_sst_rng); ssh <- s_srca_rng[1] - s_sst_rng[1] * ssl
+replica_seasonal_plot <- ggplot(seasonal_dto, aes(x = month)) +
+  geom_line(aes(y = srca, color = species_short), linewidth = 0.8) +
+  geom_point(aes(y = srca, color = species_short)) +
+  geom_line(aes(y = sst * ssl + ssh), color = "black", linetype = "dashed") +
+  scale_y_reverse(name = "Sr/Ca (mmol/mol), inverted",
+                  sec.axis = sec_axis(~ (. - ssh) / ssl, name = "SST (°C)")) +
+  scale_x_continuous(breaks = 1:12, labels = month.abb) +
+  labs(title = "Mean seasonal cycle by species, Dry Tortugas",
+       subtitle = "SST climatology (black dashed) for reference",
+       x = NULL, color = "Species") +
+  theme_bw() + theme(legend.position = "top")
+replica_seasonal_plot
+ggsave(pp$replica_seasonal_png, replica_seasonal_plot, width = 9, height = 5, dpi = 200)
+```
+
+## Posterior predictive regression lines
+
+```{r replica-posterior-lines, fig.width=7, fig.height=6}
+post <- bayesian_summary |> dplyr::filter(record_id == twin_id)
+post_lines_plot <- ggplot(twin_data, aes(x = sst_c, y = proxy_value)) +
+  geom_point(alpha = 0.4, size = 0.9, color = "#005f73")
+if (nrow(post) == 1 && is.finite(post$slope_mean) && is.finite(post$intercept_mean)) {
+  n_lines <- 100; set.seed(20260609)
+  draw_slope <- rnorm(n_lines, post$slope_mean, max(post$slope_sd, 1e-6))
+  draw_int <- rnorm(n_lines, post$intercept_mean, max(post$intercept_sd, 1e-6))
+  sst_grid <- seq(min(twin_data$sst_c), max(twin_data$sst_c), length.out = 50)
+  lines_df <- do.call(rbind, lapply(seq_len(n_lines), function(i)
+    tibble::tibble(line = i, sst_c = sst_grid,
+                   proxy_value = draw_int[i] + draw_slope[i] * sst_grid)))
+  post_lines_plot <- post_lines_plot +
+    geom_line(data = lines_df, aes(group = line),
+              color = "#ca6702", alpha = 0.08, linewidth = 0.3) +
+    geom_abline(intercept = post$intercept_mean, slope = post$slope_mean,
+                color = "#9b2226", linewidth = 0.8)
+}
+post_lines_plot <- post_lines_plot +
+  labs(title = paste0("Posterior predictive calibration lines: core ", twin_id),
+       subtitle = "Normal-approx posterior draws (orange); posterior-mean line (red)",
+       x = "ERSSTv6 SST (°C)", y = "Sr/Ca (mmol/mol)") +
+  theme_bw()
+post_lines_plot
+ggsave(pp$replica_postlines_png, post_lines_plot, width = 7, height = 6, dpi = 200)
+```
+
+## SST reconstruction ensemble traces
+
+```{r replica-sst-traces, fig.width=14, fig.height=8}
+n_traces <- min(8, n_members)
+trace_idx <- round(seq(1, n_members, length.out = n_traces))
+obs_in_dto <- which(ens_record_id %in% dto_ids)
+traces_long <- lapply(trace_idx, function(m)
+  tibble::tibble(record_id = ens_record_id[obs_in_dto], year = ens_year[obs_in_dto],
+                 member = m, sst = posterior_sst[m, obs_in_dto])) |>
+  dplyr::bind_rows()
+replica_traces_plot <- ggplot(traces_long, aes(x = year, y = sst, group = member)) +
+  geom_line(alpha = 0.3, linewidth = 0.2, color = "#0a9396") +
+  facet_wrap(~ record_id, scales = "free", ncol = 2) +
+  labs(title = "Reconstructed SST ensemble traces, Dry Tortugas cores",
+       subtitle = paste0(n_traces, " posterior member traces per core"),
+       x = "Year (CE)", y = "Reconstructed SST (°C)") +
+  theme_bw()
+replica_traces_plot
+ggsave(pp$replica_traces_png, replica_traces_plot, width = 14, height = 8, dpi = 200)
+```
+
+# Output checks
+
+```{r output-checks}
+expected_outputs <- c(
+  pp$completeness_csv, pp$species_summary_csv, pp$seasonal_qc_csv,
+  pp$annual_sst_csv, pp$species_slope_png, pp$seasonal_qc_png,
+  pp$annual_sst_dto_png, pp$replica_srca_png, pp$replica_sst_png,
+  pp$replica_twin_png, pp$replica_scatter_png, pp$replica_seasonal_png,
+  pp$replica_postlines_png, pp$replica_traces_png
+)
+output_check <- tibble::tibble(
+  path = expected_outputs,
+  exists = file.exists(expected_outputs),
+  size_bytes = ifelse(file.exists(expected_outputs), file.info(expected_outputs)$size, NA_real_)
+)
+output_check
+if (any(!output_check$exists)) stop("One or more expected outputs are missing.", call. = FALSE)
+
+consistency <- tibble::tibble(
+  srca_only_contract = contract_ok,
+  n_records_annual = dplyr::n_distinct(annual_sst$record_id),
+  n_records_reconstructed = n_reconstructed,
+  annual_matches_reconstruction = dplyr::n_distinct(annual_sst$record_id) == n_reconstructed
+)
+consistency
+if (!contract_ok) stop("Calibration dataset is not SrCa-only; rerun the fixed pipeline.", call. = FALSE)
+if (!consistency$annual_matches_reconstruction) {
+  stop("Annual SST record count does not match the reconstruction product.", call. = FALSE)
+}
+```
+
+# Reproducibility information
+
+```{r package-versions}
+tibble::tibble(
+  package = required_packages,
+  version = vapply(required_packages,
+                   function(pkg) as.character(utils::packageVersion(pkg)), character(1))
+)
+```
+
+# References

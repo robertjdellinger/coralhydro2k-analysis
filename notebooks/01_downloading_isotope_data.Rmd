@@ -1,0 +1,427 @@
+---
+title: "Downloading CoralHydro2k Seawater δ18O and Salinity Data"
+subtitle: "NOAA/NCEI source files, metadata, citation notes, and provenance"
+author:
+  - name: "Robert J. Dellinger"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    toc_float: true
+    number_sections: false
+    code_folding: show
+    theme: lumen
+    highlight: tango
+    df_print: paged
+    self_contained: true
+bibliography: ../references/citation.bib
+link-citations: true
+knit: >
+  (function(input_file, encoding) {
+    project_root <- normalizePath(file.path(dirname(input_file), ".."), mustWork = TRUE)
+    report_dir <- file.path(project_root, "outputs", "reports")
+    dir.create(report_dir, recursive = TRUE, showWarnings = FALSE)
+
+    rmarkdown::render(
+      input = input_file,
+      encoding = encoding,
+      output_dir = report_dir
+    )
+  })
+---
+
+```{r setup, echo=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  message = FALSE,
+  warning = FALSE
+)
+```
+
+# Purpose
+
+This notebook downloads and preserves the public NOAA/NCEI source files for the PAGES CoralHydro2k Seawater $\delta^{18}$O Database version 1.0.0 [@atwood2026pagescoralhydro2kseawaterdata]. It records source URLs, access dates, local file paths, file sizes, and download status.
+
+This is a data-access and provenance workflow. It does not clean, transform, analyze, or visualize the data. Exploratory plots, maps, missing-value checks, salinity-unit checks, correction-flag checks, evaporation-flag checks, and depth-class summaries belong in `02_processing_seawater_isotope_data.Rmd`.
+
+This seawater isotope database is separate from the Walter et al. CoralHydro2k Common Era coral $\delta^{18}$O and Sr/Ca proxy compilation. The Walter et al. database is the appropriate source for coral Sr/Ca-SST calibration in this repository. The Atwood et al. seawater database is a supporting hydrologic and isotopic-context dataset for seawater $\delta^{18}$O, salinity, temperature, and related metadata.
+
+# Data source
+
+The authoritative source for this supporting seawater workflow is the NOAA/NCEI Paleoclimatology archive page for the PAGES CoralHydro2k Seawater $\delta^{18}$O Database.
+
+This notebook downloads three records:
+
+1. NOAA/NCEI JSON metadata for the study.
+2. The NOAA seawater CSV data table.
+3. The NOAA template or text metadata file, when available.
+
+The notebook also attempts to download optional ESSD source-documentation files, including the supplement, metadata-field table, and controlled-vocabulary table. These files are useful for interpretation, but they are treated as optional documentation rather than required raw data inputs.
+
+# Load packages and helper scripts
+
+```{r load-packages-and-helpers}
+required_packages <- c(
+  "dplyr",
+  "here",
+  "jsonlite",
+  "readr",
+  "tibble"
+)
+
+missing_packages <- required_packages[
+  !vapply(required_packages, requireNamespace, logical(1), quietly = TRUE)
+]
+
+if (length(missing_packages) > 0) {
+  stop(
+    "Install the following required packages before continuing:\n",
+    paste0(
+      "install.packages(c(",
+      paste(shQuote(missing_packages), collapse = ", "),
+      "))"
+    ),
+    call. = FALSE
+  )
+}
+
+invisible(lapply(required_packages, library, character.only = TRUE))
+
+here::i_am("notebooks/01_downloading_isotope_data.Rmd")
+
+helper_files <- c(
+  here::here("R", "paths.R"),
+  here::here("R", "download.R")
+)
+
+missing_helper_files <- helper_files[!file.exists(helper_files)]
+
+if (length(missing_helper_files) > 0) {
+  stop(
+    "One or more required helper scripts are missing:\n",
+    paste(missing_helper_files, collapse = "\n"),
+    call. = FALSE
+  )
+}
+
+invisible(lapply(helper_files, source))
+
+required_helper_functions <- c(
+  "create_project_directories",
+  "get_project_paths",
+  "download_source_file",
+  "read_noaa_metadata_json",
+  "identify_noaa_download_urls"
+)
+
+missing_helper_functions <- required_helper_functions[
+  !vapply(required_helper_functions, exists, logical(1))
+]
+
+if (length(missing_helper_functions) > 0) {
+  stop(
+    "One or more required helper functions are missing:\n",
+    paste(missing_helper_functions, collapse = "\n"),
+    call. = FALSE
+  )
+}
+
+create_project_directories()
+paths <- get_project_paths()
+```
+
+# Define source URLs
+
+```{r define-source-urls}
+noaa_study_url <- "https://www.ncei.noaa.gov/access/paleo-search/study/34575"
+noaa_metadata_json_url <- "https://www.ncei.noaa.gov/access/paleo-search/study/search.json?xmlId=76176"
+essd_article_url <- "https://essd.copernicus.org/articles/18/1921/2026/"
+essd_supplement_url <- "https://essd.copernicus.org/articles/18/1921/2026/essd-18-1921-2026-supplement.pdf"
+essd_metadata_fields_xlsx_url <- "https://essd.copernicus.org/articles/18/1921/2026/essd-18-1921-2026-t01.xlsx"
+essd_controlled_vocab_xlsx_url <- "https://essd.copernicus.org/articles/18/1921/2026/essd-18-1921-2026-t02.xlsx"
+
+source_urls <- tibble::tibble(
+  source = c(
+    "NOAA/NCEI study page",
+    "NOAA/NCEI metadata JSON",
+    "ESSD data-description article",
+    "ESSD supplement",
+    "ESSD Table 1 metadata-field descriptions",
+    "ESSD Table 2 controlled vocabularies"
+  ),
+  role = c(
+    "landing_page",
+    "machine_readable_metadata",
+    "publication",
+    "optional_source_documentation",
+    "optional_source_documentation",
+    "optional_source_documentation"
+  ),
+  url = c(
+    noaa_study_url,
+    noaa_metadata_json_url,
+    essd_article_url,
+    essd_supplement_url,
+    essd_metadata_fields_xlsx_url,
+    essd_controlled_vocab_xlsx_url
+  )
+)
+
+source_urls
+```
+
+# Download NOAA metadata
+
+```{r download-noaa-metadata}
+metadata_download <- download_source_file(
+  url = noaa_metadata_json_url,
+  destination = paths$noaa_metadata_json,
+  overwrite = FALSE,
+  quiet = TRUE
+)
+
+metadata_download
+```
+
+# Discover downloadable NOAA files
+
+```{r discover-download-urls}
+noaa_metadata <- read_noaa_metadata_json(paths$noaa_metadata_json)
+available_downloads <- identify_noaa_download_urls(noaa_metadata)
+
+available_downloads
+```
+
+```{r summarize-discovered-files}
+download_type_summary <- available_downloads |>
+  dplyr::count(file_type, sort = TRUE)
+
+download_type_summary
+```
+
+# Select source files
+
+The required source file for this workflow is the NOAA CSV data table. A NOAA text or template metadata file is downloaded when available because it documents variable names, units, study metadata, data-use guidance, and provenance information.
+
+```{r select-source-files}
+csv_download_urls <- available_downloads |>
+  dplyr::filter(file_type == "csv_data") |>
+  dplyr::pull(url)
+
+template_download_urls <- available_downloads |>
+  dplyr::filter(file_type == "text_or_template_metadata") |>
+  dplyr::pull(url)
+
+if (length(csv_download_urls) < 1) {
+  stop(
+    "No CSV data file was discovered in the NOAA metadata. Inspect available_downloads before continuing.",
+    call. = FALSE
+  )
+}
+
+selected_csv_url <- csv_download_urls[[1]]
+
+selected_template_url <- if (length(template_download_urls) >= 1) {
+  template_download_urls[[1]]
+} else {
+  NA_character_
+}
+
+required_download_plan <- tibble::tibble(
+  file_role = c(
+    "noaa_seawater_csv_data_table",
+    "noaa_text_or_template_metadata"
+  ),
+  required = c(TRUE, FALSE),
+  source_category = c(
+    "raw_source_data",
+    "source_metadata"
+  ),
+  url = c(
+    selected_csv_url,
+    selected_template_url
+  ),
+  destination = c(
+    paths$raw_seawater_csv,
+    paths$raw_noaa_template
+  )
+) |>
+  dplyr::filter(!is.na(url))
+
+optional_documentation_download_plan <- tibble::tibble(
+  file_role = c(
+    "essd_table_1_metadata_field_descriptions",
+    "essd_table_2_controlled_vocabularies",
+    "essd_supplement"
+  ),
+  required = c(FALSE, FALSE, FALSE),
+  source_category = c(
+    "optional_source_documentation",
+    "optional_source_documentation",
+    "optional_source_documentation"
+  ),
+  url = c(
+    essd_metadata_fields_xlsx_url,
+    essd_controlled_vocab_xlsx_url,
+    essd_supplement_url
+  ),
+  destination = c(
+    paths$metadata_fields_xlsx,
+    paths$controlled_vocab_xlsx,
+    paths$supplement_pdf
+  )
+)
+
+source_file_download_plan <- dplyr::bind_rows(
+  required_download_plan,
+  optional_documentation_download_plan
+)
+
+source_file_download_plan
+```
+
+# Download source files
+
+```{r download-source-files}
+overwrite_existing_downloads <- FALSE
+
+download_manifest <- source_file_download_plan |>
+  dplyr::rowwise() |>
+  dplyr::do(
+    download_source_file(
+      url = .$url,
+      destination = .$destination,
+      overwrite = overwrite_existing_downloads,
+      quiet = TRUE
+    )
+  ) |>
+  dplyr::ungroup() |>
+  dplyr::left_join(
+    source_file_download_plan |>
+      dplyr::select(file_role, required, source_category, url, destination),
+    by = c("url", "destination")
+  ) |>
+  dplyr::relocate(file_role, required, source_category, .before = status)
+
+readr::write_csv(download_manifest, paths$download_manifest)
+
+download_manifest
+```
+
+```{r inspect-download-manifest}
+download_manifest_display <- download_manifest |>
+  dplyr::select(
+    file_role,
+    required,
+    status,
+    downloaded,
+    file_size_bytes,
+    access_date,
+    destination,
+    url
+  )
+
+download_manifest_display
+```
+
+# Write citation and data-use notes
+
+```{r write-citation-notes}
+citation_notes <- c(
+  "Dataset: PAGES CoralHydro2k Seawater d18O Database version 1.0.0.",
+  "NOAA/NCEI study page: https://www.ncei.noaa.gov/access/paleo-search/study/34575",
+  "Dataset DOI: https://doi.org/10.25921/ap7d-2k16",
+  "Publication DOI: https://doi.org/10.5194/essd-18-1921-2026",
+  "Publication: Atwood et al., The PAGES CoralHydro2k Seawater d18O Database, Earth System Science Data, 18, 1921 to 1941, 2026.",
+  paste0("Date accessed: ", Sys.Date()),
+  "",
+  "Use note:",
+  "When using this database in whole or in part, cite the ESSD data-description paper, the NOAA/NCEI online resource, the dataset DOI, and relevant original source publications or data DOIs where appropriate.",
+  "",
+  "Repository note:",
+  "This seawater isotope database is a supporting hydrologic-context dataset. It is not the Walter et al. CoralHydro2k coral Sr/Ca and coral d18O proxy database used for coral Sr/Ca-SST calibration."
+)
+
+writeLines(citation_notes, paths$citation_notes)
+cat(paste(citation_notes, collapse = "\n"))
+```
+
+```{r write-data-use-policy-notes}
+data_use_policy_notes <- c(
+  "Data-use policy notes for downstream users",
+  "",
+  "The CoralHydro2k seawater database aggregates data from multiple underlying sources.",
+  "Downstream public products should preserve citation and provenance fields whenever possible.",
+  "For publication-quality analyses, users should cite the CoralHydro2k data descriptor, the NOAA/NCEI dataset DOI, and relevant original source publications or data DOIs where appropriate.",
+  "If an analysis relies heavily on a small number of underlying datasets or cruises, users should inspect the publication_citation, dataset_citation, dataset_url, dataset_id, and data_provenance_notes fields before publishing.",
+  "",
+  paste0("Notes written: ", Sys.Date())
+)
+
+writeLines(data_use_policy_notes, paths$data_use_policy_notes)
+cat(paste(data_use_policy_notes, collapse = "\n"))
+```
+
+# Check required downloaded files
+
+```{r check-required-downloads}
+required_expected_files <- c(
+  paths$noaa_metadata_json,
+  paths$download_manifest,
+  paths$citation_notes,
+  paths$data_use_policy_notes,
+  paths$raw_seawater_csv
+)
+
+required_download_check <- tibble::tibble(
+  path = required_expected_files,
+  exists = file.exists(required_expected_files),
+  size_bytes = ifelse(
+    file.exists(required_expected_files),
+    file.info(required_expected_files)$size,
+    NA_real_
+  )
+)
+
+required_download_check
+
+if (any(!required_download_check$exists)) {
+  stop("One or more required download files are missing.", call. = FALSE)
+}
+
+if (any(required_download_check$size_bytes <= 0, na.rm = TRUE)) {
+  stop("One or more required download files exist but are empty.", call. = FALSE)
+}
+```
+
+# Check optional documentation files
+
+```{r check-optional-documentation}
+optional_expected_files <- c(
+  paths$raw_noaa_template,
+  paths$metadata_fields_xlsx,
+  paths$controlled_vocab_xlsx,
+  paths$supplement_pdf
+)
+
+optional_documentation_check <- tibble::tibble(
+  path = optional_expected_files,
+  exists = file.exists(optional_expected_files),
+  size_bytes = ifelse(
+    file.exists(optional_expected_files),
+    file.info(optional_expected_files)$size,
+    NA_real_
+  )
+)
+
+optional_documentation_check
+```
+
+# Reproducibility information
+
+```{r session-info}
+sessionInfo()
+```
+
+# References

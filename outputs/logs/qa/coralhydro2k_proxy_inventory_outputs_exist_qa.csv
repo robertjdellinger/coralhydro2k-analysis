@@ -1,0 +1,9 @@
+path,exists,size_bytes,status
+/Users/rjdellinger/Downloads/FINAL_PROJECT/outputs/logs/qa/coralhydro2k_proxy_source_manifest.csv,True,2117,pass
+/Users/rjdellinger/Downloads/FINAL_PROJECT/data/processed/coralhydro2k_proxy/coralhydro2k_proxy_record_inventory.csv,True,114908,pass
+/Users/rjdellinger/Downloads/FINAL_PROJECT/data/processed/coralhydro2k_proxy/coralhydro2k_proxy_timeseries_long.csv,True,16084420,pass
+/Users/rjdellinger/Downloads/FINAL_PROJECT/outputs/tables/coralhydro2k_proxy_record_classification.csv,True,114908,pass
+/Users/rjdellinger/Downloads/FINAL_PROJECT/outputs/logs/qa/coralhydro2k_proxy_inventory_qa.csv,True,512,pass
+/Users/rjdellinger/Downloads/FINAL_PROJECT/data/processed/coralhydro2k_proxy/coralhydro2k_proxy_sst_matches.csv,True,31250,pass
+/Users/rjdellinger/Downloads/FINAL_PROJECT/outputs/logs/qa/coralhydro2k_proxy_sst_match_qa.csv,True,327,pass
+/Users/rjdellinger/Downloads/FINAL_PROJECT/outputs/tables/coralhydro2k_seawater_support_calibration_screen.csv,True,474,pass

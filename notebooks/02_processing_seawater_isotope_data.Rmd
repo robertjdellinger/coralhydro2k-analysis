@@ -1,0 +1,677 @@
+---
+title: "Processing and Visualizing CoralHydro2k Seawater δ18O and Salinity Data"
+subtitle: "Structural cleaning, QA checks, maps, and exploratory plots"
+author:
+  - name: "Robert J. Dellinger"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    toc_float: true
+    number_sections: false
+    code_folding: show
+    theme: lumen
+    highlight: tango
+    df_print: paged
+    self_contained: true
+bibliography: ../references/citation.bib
+link-citations: true
+knit: >
+  (function(input_file, encoding) {
+    project_root <- normalizePath(file.path(dirname(input_file), ".."), mustWork = TRUE)
+    report_dir <- file.path(project_root, "outputs", "reports")
+    dir.create(report_dir, recursive = TRUE, showWarnings = FALSE)
+
+    rmarkdown::render(
+      input = input_file,
+      encoding = encoding,
+      output_dir = report_dir
+    )
+  })
+---
+
+```{r setup, echo=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  message = FALSE,
+  warning = FALSE
+)
+```
+
+# Purpose
+
+This notebook reads the raw NOAA/NCEI CoralHydro2k Seawater $\delta^{18}$O Database file downloaded by `01_downloading_isotope_data.Rmd`, performs structural cleaning, creates QA tables, saves processed data, and produces exploratory plots and maps. It is written for a public repository, so each section states what is happening, why it matters scientifically, and what files are produced.
+
+The notebook also checks for the source-documentation files downloaded in `01_downloading_isotope_data.Rmd`: the NOAA text/template metadata file, the ESSD Table 1 metadata-field spreadsheet, the ESSD Table 2 controlled-vocabulary spreadsheet, and the ESSD supplement. These files explain how the database fields should be interpreted and why some metadata are required, optional, controlled vocabulary fields, correction flags, or data-use policy fields.
+
+This is still not a final scientific analysis. The goal is to inspect the data, document cleaning decisions, and create transparent diagnostic figures that show whether the workflow has correctly read and prepared the seawater isotope, salinity, temperature, depth, and metadata fields.
+
+# Scientific context for processing decisions
+
+The ESSD data descriptor reports that the database contains 18,598 seawater $\delta^{18}$O data points from 106 datasets, with paired salinity, temperature, and $\delta^2$H available for many records. The paper also emphasizes that the data were compiled from public repositories, literature sources, theses, dissertations, and direct researcher submissions, with extensive metadata to support reuse.
+
+For this reason, this workflow does not aggressively filter the dataset. It applies one minimal inclusion rule for the paired $\delta^{18}$O-salinity table: records must contain both numeric seawater $\delta^{18}$O and numeric salinity. Salinity is not excluded. Instead, the workflow preserves salinity units, source metadata, correction flags, evaporation flags, depth, latitude, longitude, and provenance fields so later analyses can make justified scientific filtering decisions.
+
+The database was designed partly to support coral paleoclimate and tropical-subtropical surface-ocean applications, but it also contains records outside the tropical-subtropical upper-ocean domain. This notebook therefore creates descriptive flags for `surface <=5 m`, `upper <=50 m`, `below 50 m`, and `35°S to 35°N`, but it does not remove records based on those flags.
+
+Salinity is retained rather than excluded. The correct treatment is to preserve salinity values and salinity-unit labels, then flag nonstandard or missing unit labels so later analyses can decide whether and how to harmonize them. Because most oceanographic salinity values are practical salinity rather than mass fraction, this notebook avoids converting salinity units unless a later analysis has a documented unit-harmonization rule.
+
+# Load packages and helper scripts
+
+```{r load-packages-and-helpers}
+required_packages <- c(
+  "dplyr",
+  "ggplot2",
+  "here",
+  "readr",
+  "tibble",
+  "tidyr"
+)
+
+missing_packages <- required_packages[
+  !vapply(required_packages, requireNamespace, logical(1), quietly = TRUE)
+]
+
+if (length(missing_packages) > 0) {
+  stop(
+    "Install the following required packages before continuing:\n",
+    paste0("install.packages(c(", paste(shQuote(missing_packages), collapse = ", "), "))"),
+    call. = FALSE
+  )
+}
+
+invisible(lapply(required_packages, library, character.only = TRUE))
+
+here::i_am("notebooks/02_processing_seawater_isotope_data.Rmd")
+here::here()
+
+helper_files <- c(
+  here::here("R", "paths.R"),
+  here::here("R", "process_seawater_data.R")
+)
+
+missing_helper_files <- helper_files[!file.exists(helper_files)]
+
+if (length(missing_helper_files) > 0) {
+  stop(
+    "One or more required helper scripts are missing:\n",
+    paste(missing_helper_files, collapse = "\n"),
+    call. = FALSE
+  )
+}
+
+invisible(lapply(helper_files, source))
+
+stopifnot(exists("create_project_directories"))
+stopifnot(exists("get_project_paths"))
+stopifnot(exists("read_raw_seawater_data"))
+stopifnot(exists("prepare_seawater_full_metadata_table"))
+stopifnot(exists("prepare_seawater_d18o_salinity_data"))
+stopifnot(exists("add_depth_classes"))
+stopifnot(exists("summarize_seawater_d18o_salinity_data"))
+
+create_project_directories()
+paths <- get_project_paths()
+str(paths)
+```
+
+# Check source-documentation files
+
+The downloading notebook should have saved the metadata-field table, controlled-vocabulary table, supplement, citation notes, and data-use policy notes in `data/metadata/`. These are not processed analytical outputs. They are retained as source documentation so that public users can inspect variable definitions, controlled vocabularies, correction flags, data provenance expectations, and data-use policies.
+
+```{r check-source-documentation-files}
+source_documentation_files <- tibble::tibble(
+  file_role = c(
+    "NOAA text/template metadata",
+    "ESSD Table 1 metadata-field descriptions",
+    "ESSD Table 2 controlled vocabularies",
+    "ESSD supplement and data-use policies",
+    "Citation notes",
+    "Data-use policy notes"
+  ),
+  path = c(
+    paths$raw_noaa_template,
+    paths$metadata_fields_xlsx,
+    paths$controlled_vocab_xlsx,
+    paths$supplement_pdf,
+    paths$citation_notes,
+    paths$data_use_policy_notes
+  ),
+  exists = file.exists(path),
+  size_bytes = ifelse(exists, file.info(path)$size, NA_real_)
+)
+
+source_documentation_files
+```
+
+If one of these documentation files is missing, rerun `01_downloading_isotope_data.Rmd`. The processing code can still read and clean the raw CSV, but the repository is less complete for public reuse without the metadata-field descriptions, controlled vocabularies, and data-use policy documentation.
+
+# Processing decisions recorded by this notebook
+
+This table records the main cleaning decisions made here. These are structural and diagnostic decisions, not final scientific filters.
+
+```{r processing-decisions}
+processing_decisions <- tibble::tibble(
+  decision = c(
+    "Preserve raw NOAA CSV unchanged",
+    "Clean column names only in memory",
+    "Trim whitespace and convert common missing-value tokens to NA",
+    "Retain provenance, citation, correction, and evaporation fields",
+    "Keep records with both numeric d18O and numeric salinity for paired analysis",
+    "Flag, but do not remove, nonstandard or missing salinity-unit labels",
+    "Flag, but do not remove, evaporation and correction flags",
+    "Flag, but do not remove, depth classes and tropical-subtropical domain"
+  ),
+  reason = c(
+    "Raw source files should remain auditable and reproducible.",
+    "NOAA field names include spaces and line breaks that can make code fragile.",
+    "Source tables often encode missing values as blank strings, NaN, N/A, or similar tokens.",
+    "The ESSD paper emphasizes that metadata fields are central to reuse and citation.",
+    "The first exploratory analysis concerns the paired d18O-salinity relationship.",
+    "Salinity should not be discarded just because unit labels need inspection.",
+    "Correction and evaporation flags are scientific metadata, not automatic exclusion rules.",
+    "Depth and latitude domains depend on the downstream research question."
+  ),
+  output_or_effect = c(
+    "Raw CSV remains in data/raw/.",
+    "Cleaned names are used only in the R session.",
+    "Text and numeric variables are standardized before summaries and plots.",
+    "Processed tables retain source attribution fields.",
+    "Processed paired table is written to data/processed/.",
+    "QA tables report salinity-unit labels and potential issues.",
+    "QA tables report flagged records for later user decisions.",
+    "Depth-class and domain flags support transparent filtering later."
+  )
+)
+
+readr::write_csv(processing_decisions, paths$processing_decisions_csv)
+processing_decisions
+```
+
+# Read raw NOAA CSV
+
+The raw CSV is read directly from `data/raw/`. The source file is not edited or overwritten. Column names are cleaned in memory so that line breaks and repeated whitespace in NOAA field names do not create fragile downstream code.
+
+```{r read-raw-data}
+raw_seawater_data <- read_raw_seawater_data(paths$raw_seawater_csv)
+
+raw_data_dimensions <- tibble::tibble(
+  n_rows = nrow(raw_seawater_data),
+  n_columns = ncol(raw_seawater_data)
+)
+
+raw_data_dimensions
+names(raw_seawater_data)
+```
+
+# Audit raw columns
+
+```{r raw-column-audit}
+raw_column_audit <- tibble::tibble(
+  column_index = seq_along(names(raw_seawater_data)),
+  original_or_cleaned_column_name = names(raw_seawater_data)
+)
+
+readr::write_csv(raw_column_audit, paths$raw_column_audit_csv)
+raw_column_audit
+```
+
+# Connect raw columns to source documentation
+
+The ESSD Table 1 spreadsheet describes metadata fields and quality-control levels. In a later refinement, this notebook can parse that spreadsheet with `readxl` and join it to the raw column audit. For now, the workflow records whether the source-documentation files exist and preserves the raw column audit as a simple machine-readable bridge between the NOAA CSV and the documentation files.
+
+```{r metadata-documentation-summary}
+metadata_documentation_summary <- tibble::tibble(
+  documentation_item = c(
+    "Raw NOAA CSV columns audited",
+    "NOAA text/template metadata retained",
+    "ESSD metadata-field table retained",
+    "ESSD controlled-vocabulary table retained",
+    "ESSD supplement retained"
+  ),
+  why_it_matters = c(
+    "Shows exactly which source fields were available in the downloaded CSV.",
+    "Documents dataset-level metadata and NOAA use guidance.",
+    "Documents required and optional metadata fields and QC levels.",
+    "Documents standardized vocabulary choices for selected fields.",
+    "Documents data-use policies for underlying sources."
+  ),
+  path = c(
+    paths$raw_column_audit_csv,
+    paths$raw_noaa_template,
+    paths$metadata_fields_xlsx,
+    paths$controlled_vocab_xlsx,
+    paths$supplement_pdf
+  ),
+  exists = file.exists(path)
+)
+
+readr::write_csv(metadata_documentation_summary, paths$metadata_documentation_summary_csv)
+metadata_documentation_summary
+```
+
+# Create standardized metadata table
+
+This step standardizes variable names and retains analytical, geographic, temporal, quality-control, and provenance fields. This table is structurally cleaned rather than scientifically filtered.
+
+```{r create-standardized-table}
+standardized_seawater_data <- prepare_seawater_full_metadata_table(raw_seawater_data)
+readr::write_csv(standardized_seawater_data, paths$full_metadata_csv)
+
+dplyr::glimpse(standardized_seawater_data)
+```
+
+# Apply minimal inclusion rule
+
+The main processed dataset keeps only records with both numeric seawater $\delta^{18}$O and numeric salinity. This rule supports the first diagnostic $\delta^{18}$O-salinity analysis while preserving correction flags, evaporation flags, depth, provenance, and salinity-unit metadata for later filtering.
+
+```{r minimal-inclusion-rule}
+clean_seawater_data <- prepare_seawater_d18o_salinity_data(raw_seawater_data)
+
+filter_accounting <- tibble::tibble(
+  dataset_stage = c(
+    "Raw NOAA/NCEI data table",
+    "Standardized table after structural cleaning",
+    "Records with both numeric seawater d18O and numeric salinity"
+  ),
+  n_records = c(
+    nrow(raw_seawater_data),
+    nrow(standardized_seawater_data),
+    nrow(clean_seawater_data)
+  )
+) |>
+  dplyr::mutate(
+    n_removed_relative_to_raw = nrow(raw_seawater_data) - n_records
+  )
+
+filter_accounting
+```
+
+# Inspect missingness
+
+```{r missingness-summary}
+missingness_summary <- clean_seawater_data |>
+  dplyr::summarise(
+    dplyr::across(
+      dplyr::everything(),
+      ~ sum(is.na(.x)),
+      .names = "missing_{.col}"
+    )
+  ) |>
+  tidyr::pivot_longer(
+    cols = dplyr::everything(),
+    names_to = "variable",
+    values_to = "n_missing"
+  ) |>
+  dplyr::mutate(
+    variable = sub("^missing_", "", variable),
+    percent_missing = 100 * n_missing / nrow(clean_seawater_data)
+  ) |>
+  dplyr::arrange(dplyr::desc(percent_missing))
+
+missingness_summary
+```
+
+# Check salinity units
+
+Salinity is retained because paired salinity is a key strength of the database. This table checks salinity-unit labels but does not remove records. If a later scientific analysis requires only practical salinity, that filter should be applied explicitly in that analysis.
+
+```{r salinity-units-check}
+salinity_units_summary <- clean_seawater_data |>
+  dplyr::count(salinity_units, salinity_units_clean, has_standard_salinity_units, sort = TRUE)
+
+salinity_units_summary
+```
+
+# Check correction and evaporation flags
+
+```{r flag-checks}
+flag_summary <- clean_seawater_data |>
+  dplyr::summarise(
+    n_records = dplyr::n(),
+    n_evaporation_flagged = sum(has_evaporation_flag, na.rm = TRUE),
+    n_d18o_correction_flagged = sum(has_d18o_correction_flag, na.rm = TRUE),
+    n_with_d18o_correction_value = sum(!is.na(d18o_correction_value_permil)),
+    n_salinity_outside_broad_ocean_range = sum(salinity_outside_broad_ocean_range, na.rm = TRUE),
+    n_d18o_outside_broad_screening_range = sum(d18o_outside_broad_screening_range, na.rm = TRUE),
+    n_temperature_outside_broad_ocean_range = sum(temperature_outside_broad_ocean_range, na.rm = TRUE)
+  )
+
+flag_summary
+```
+
+# Add and summarize depth classes
+
+```{r depth-class-summary}
+clean_seawater_data <- add_depth_classes(clean_seawater_data)
+
+depth_class_summary <- clean_seawater_data |>
+  dplyr::count(depth_class, sort = TRUE)
+
+depth_class_summary
+```
+
+# Summarize processed data
+
+```{r summarize-clean-data}
+seawater_summary <- summarize_seawater_d18o_salinity_data(clean_seawater_data)
+seawater_summary
+```
+
+# Save processed outputs
+
+```{r save-processed-outputs}
+readr::write_csv(clean_seawater_data, paths$processed_seawater_csv)
+readr::write_csv(seawater_summary, paths$summary_table_csv)
+readr::write_csv(filter_accounting, paths$filter_accounting_csv)
+readr::write_csv(missingness_summary, paths$missingness_summary_csv)
+readr::write_csv(salinity_units_summary, paths$salinity_units_summary_csv)
+readr::write_csv(flag_summary, paths$flag_summary_csv)
+readr::write_csv(depth_class_summary, paths$depth_class_summary_csv)
+```
+
+# Exploratory map of sample locations
+
+This map is a diagnostic plot. It verifies the longitude and latitude fields and shows the broad spatial coverage of the paired $\delta^{18}$O-salinity subset. It should not be interpreted as a sampling-density-corrected analysis.
+
+```{r sampling-map, fig.width=9, fig.height=5}
+map_data_for_plot <- clean_seawater_data |>
+  dplyr::filter(!is.na(longitude), !is.na(latitude))
+
+if (requireNamespace("maps", quietly = TRUE)) {
+  world_map <- ggplot2::map_data("world")
+  
+  sampling_map <- ggplot() +
+    geom_polygon(
+      data = world_map,
+      aes(x = long, y = lat, group = group),
+      fill = "gray90",
+      color = "gray70",
+      linewidth = 0.2
+    ) +
+    geom_point(
+      data = map_data_for_plot,
+      aes(x = longitude, y = latitude),
+      alpha = 0.35,
+      size = 0.8
+    ) +
+    coord_quickmap(xlim = c(-180, 180), ylim = c(-90, 90), expand = FALSE) +
+    labs(
+      title = "CoralHydro2k seawater sampling locations",
+      subtitle = "Records with paired numeric seawater d18O and salinity",
+      x = "Longitude, decimal degrees east",
+      y = "Latitude, decimal degrees north",
+      caption = paste0("Data: PAGES CoralHydro2k Seawater d18O Database v1.0.0, NOAA/NCEI. Accessed ", Sys.Date(), ".")
+    ) +
+    theme_bw()
+} else {
+  sampling_map <- ggplot(
+    map_data_for_plot,
+    aes(x = longitude, y = latitude)
+  ) +
+    geom_point(alpha = 0.35, size = 0.8) +
+    coord_quickmap(xlim = c(-180, 180), ylim = c(-90, 90), expand = FALSE) +
+    labs(
+      title = "CoralHydro2k seawater sampling locations",
+      subtitle = "Install the maps package for a world basemap. Points are shown without land polygons here.",
+      x = "Longitude, decimal degrees east",
+      y = "Latitude, decimal degrees north",
+      caption = paste0("Data: PAGES CoralHydro2k Seawater d18O Database v1.0.0, NOAA/NCEI. Accessed ", Sys.Date(), ".")
+    ) +
+    theme_bw()
+}
+
+sampling_map
+
+ggsave(
+  filename = paths$map_figure_png,
+  plot = sampling_map,
+  width = 9,
+  height = 5,
+  dpi = 300
+)
+```
+
+# Collection year distribution
+
+```{r collection-year-plot, fig.width=8, fig.height=4.5}
+year_distribution_plot <- clean_seawater_data |>
+  dplyr::filter(!is.na(collection_year)) |>
+  ggplot(aes(x = collection_year)) +
+  geom_histogram(binwidth = 1, boundary = 0, closed = "left") +
+  labs(
+    title = "Collection years in the paired d18O-salinity subset",
+    x = "Collection year",
+    y = "Number of records"
+  ) +
+  theme_bw()
+
+year_distribution_plot
+
+ggsave(
+  filename = paths$year_distribution_figure_png,
+  plot = year_distribution_plot,
+  width = 8,
+  height = 4.5,
+  dpi = 300
+)
+```
+
+# Depth distribution
+
+```{r depth-distribution-plot, fig.width=7, fig.height=4.5}
+depth_distribution_plot <- clean_seawater_data |>
+  dplyr::filter(!is.na(depth_m)) |>
+  ggplot(aes(x = depth_m)) +
+  geom_histogram(bins = 60) +
+  scale_x_log10() +
+  labs(
+    title = "Depth distribution of paired d18O-salinity records",
+    subtitle = "Log-scaled x-axis because the database includes surface and deep samples",
+    x = "Depth below sea level, meters, log10 scale",
+    y = "Number of records"
+  ) +
+  theme_bw()
+
+depth_distribution_plot
+
+ggsave(
+  filename = paths$depth_distribution_figure_png,
+  plot = depth_distribution_plot,
+  width = 7,
+  height = 4.5,
+  dpi = 300
+)
+```
+
+# Seawater d18O versus salinity
+
+This plot is a minimal working example. It confirms that the dataset can be downloaded, read, cleaned, and plotted. It should not be interpreted as a final global $\delta^{18}$O-salinity calibration because the relationship varies regionally and physically.
+
+```{r d18o-salinity-plot, fig.width=7, fig.height=5}
+d18o_salinity_plot <- ggplot(
+  clean_seawater_data,
+  aes(x = salinity, y = d18o_permil)
+) +
+  geom_point(alpha = 0.35, size = 1) +
+  geom_smooth(method = "lm", se = TRUE) +
+  labs(
+    title = "Seawater d18O and salinity",
+    subtitle = "Minimal diagnostic plot using records with both variables",
+    x = "Salinity, reported units retained",
+    y = expression(paste("Seawater ", delta^{18}, "O (‰)")),
+    caption = paste0("Data: PAGES CoralHydro2k Seawater d18O Database v1.0.0, NOAA/NCEI. Accessed ", Sys.Date(), ".")
+  ) +
+  theme_bw()
+
+d18o_salinity_plot
+
+ggsave(
+  filename = paths$quicklook_figure_png,
+  plot = d18o_salinity_plot,
+  width = 7,
+  height = 5,
+  dpi = 300
+)
+```
+
+# Seawater d18O versus salinity by depth class
+
+```{r d18o-salinity-depth-class-plot, fig.width=7.5, fig.height=5}
+d18o_salinity_by_depth_plot <- ggplot(
+  clean_seawater_data,
+  aes(x = salinity, y = d18o_permil)
+) +
+  geom_point(alpha = 0.3, size = 0.8) +
+  facet_wrap(~ depth_class) +
+  labs(
+    title = "Seawater d18O and salinity by depth class",
+    subtitle = "Depth classes are descriptive QA groups, not final analysis filters",
+    x = "Salinity, reported units retained",
+    y = expression(paste("Seawater ", delta^{18}, "O (‰)"))
+  ) +
+  theme_bw()
+
+d18o_salinity_by_depth_plot
+
+ggsave(
+  filename = paths$d18o_salinity_by_depth_figure_png,
+  plot = d18o_salinity_by_depth_plot,
+  width = 7.5,
+  height = 5,
+  dpi = 300
+)
+```
+
+# Salinity versus temperature
+
+This plot is included because paired salinity and temperature measurements are useful for identifying broad water-mass structure, depth-related patterns, and potential anomalous records. It is diagnostic only and should not be used as a final water-mass classification.
+
+```{r salinity-temperature-plot, fig.width=7, fig.height=5}
+salinity_temperature_plot <- clean_seawater_data |>
+  dplyr::filter(!is.na(temperature_deg_c)) |>
+  ggplot(aes(x = salinity, y = temperature_deg_c)) +
+  geom_point(alpha = 0.35, size = 1) +
+  labs(
+    title = "Salinity and temperature",
+    subtitle = "Diagnostic plot for records with paired salinity and temperature",
+    x = "Salinity, reported units retained",
+    y = "Temperature, degrees C"
+  ) +
+  theme_bw()
+
+salinity_temperature_plot
+
+ggsave(
+  filename = paths$salinity_temperature_figure_png,
+  plot = salinity_temperature_plot,
+  width = 7,
+  height = 5,
+  dpi = 300
+)
+```
+
+# Seawater d18O versus temperature
+
+```{r d18o-temperature-plot, fig.width=7, fig.height=5}
+d18o_temperature_plot <- clean_seawater_data |>
+  dplyr::filter(!is.na(temperature_deg_c)) |>
+  ggplot(aes(x = temperature_deg_c, y = d18o_permil)) +
+  geom_point(alpha = 0.35, size = 1) +
+  labs(
+    title = "Seawater d18O and temperature",
+    subtitle = "Diagnostic plot for records with paired d18O, salinity, and temperature",
+    x = "Temperature, degrees C",
+    y = expression(paste("Seawater ", delta^{18}, "O (‰)"))
+  ) +
+  theme_bw()
+
+d18o_temperature_plot
+
+ggsave(
+  filename = paths$d18o_temperature_figure_png,
+  plot = d18o_temperature_plot,
+  width = 7,
+  height = 5,
+  dpi = 300
+)
+```
+
+# Seawater d18O versus d2H
+
+```{r d18o-d2h-plot, fig.width=7, fig.height=5}
+d18o_d2h_plot <- clean_seawater_data |>
+  dplyr::filter(!is.na(d2h_permil)) |>
+  ggplot(aes(x = d18o_permil, y = d2h_permil)) +
+  geom_point(alpha = 0.35, size = 1) +
+  geom_smooth(method = "lm", se = TRUE) +
+  labs(
+    title = "Seawater d18O and d2H",
+    subtitle = "Diagnostic plot for records with paired oxygen and hydrogen isotopes",
+    x = expression(paste("Seawater ", delta^{18}, "O (‰)")),
+    y = expression(paste("Seawater ", delta^{2}, "H (‰)"))
+  ) +
+  theme_bw()
+
+d18o_d2h_plot
+
+ggsave(
+  filename = paths$d18o_d2h_figure_png,
+  plot = d18o_d2h_plot,
+  width = 7,
+  height = 5,
+  dpi = 300
+)
+```
+
+# Output checks
+
+```{r output-checks}
+expected_files <- c(
+  paths$processed_seawater_csv,
+  paths$full_metadata_csv,
+  paths$summary_table_csv,
+  paths$raw_column_audit_csv,
+  paths$metadata_documentation_summary_csv,
+  paths$processing_decisions_csv,
+  paths$filter_accounting_csv,
+  paths$missingness_summary_csv,
+  paths$salinity_units_summary_csv,
+  paths$flag_summary_csv,
+  paths$depth_class_summary_csv,
+  paths$quicklook_figure_png,
+  paths$map_figure_png,
+  paths$depth_distribution_figure_png,
+  paths$year_distribution_figure_png,
+  paths$d18o_salinity_by_depth_figure_png,
+  paths$salinity_temperature_figure_png,
+  paths$d18o_temperature_figure_png,
+  paths$d18o_d2h_figure_png
+)
+
+output_check <- tibble::tibble(
+  path = expected_files,
+  exists = file.exists(expected_files),
+  size_bytes = ifelse(file.exists(expected_files), file.info(expected_files)$size, NA_real_)
+)
+
+output_check
+
+if (any(!output_check$exists)) {
+  stop("One or more expected processed outputs are missing.", call. = FALSE)
+}
+```
+
+# Reproducibility information
+
+```{r package-versions}
+package_versions <- tibble::tibble(
+  package = required_packages,
+  version = vapply(required_packages, function(pkg) as.character(utils::packageVersion(pkg)), character(1))
+)
+
+package_versions
+```
+
+# References

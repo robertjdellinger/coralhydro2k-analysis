@@ -1,0 +1,241 @@
+---
+title: "CoralHydro2k Sr/Ca-SST Calibration Workflow"
+subtitle: "ERSSTv6 extraction status, OLS/WLS calibration tables, Bayesian calibration, and QA outputs"
+author:
+  - name: "Robert J. Dellinger"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+output:
+  html_document:
+    toc: true
+    toc_depth: 3
+    toc_float: true
+    number_sections: false
+    code_folding: show
+    theme: lumen
+    highlight: tango
+    df_print: paged
+    self_contained: true
+bibliography: ../references/citation.bib
+link-citations: true
+knit: >
+  (function(input_file, encoding) {
+    project_root <- normalizePath(file.path(dirname(input_file), ".."), mustWork = TRUE)
+    report_dir <- file.path(project_root, "outputs", "reports")
+    dir.create(report_dir, recursive = TRUE, showWarnings = FALSE)
+
+    rmarkdown::render(
+      input = input_file,
+      encoding = encoding,
+      output_dir = report_dir
+    )
+  })
+---
+
+```{r setup, echo=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  message = FALSE,
+  warning = FALSE
+)
+```
+
+
+## Objective
+
+Extract NOAA ERSSTv6 SST values for eligible CoralHydro2k Sr/Ca records and fit record-level OLS, WLS where documented uncertainty supports weighting, and optional Bayesian PyMC calibration models.
+
+## Source
+
+Proxy source: Walter et al. (2022) NOAA/NCEI CoralHydro2k proxy database, DOI `10.25921/yp94-v135`.
+
+SST source: NOAA ERSSTv6 monthly SST, used by Walter et al. (2023) for nearest-grid proxy-SST diagnostics.
+
+## Source Documentation and Information
+
+ERSSTv6 is a monthly global 2-degree SST product using 0-360 longitude. The workflow stores the raw NetCDF at `data/raw/ERSSTv6/sst.mnmean.nc` when downloaded. If the ERSSTv6 file is absent, this notebook writes a blocked QA status instead of guessing SST values.
+
+## Methods
+
+For each Sr/Ca-bearing record with coordinates and chronology, the workflow uses the nearest ERSSTv6 grid cell. Decimal-year proxy values are mapped to monthly timestamps for SST extraction. OLS fits `Sr/Ca = intercept + slope * SST`. WLS is only fit when documented proxy and SST standard-error columns are available. Bayesian fitting uses weakly informative Dry Tortugas-style priors and reports posterior diagnostics.
+
+## Setup and Load Packages
+
+Load the helper module and set execution flags. Keep `DOWNLOAD_ERSSTv6` false when the large SST file should not be downloaded during a quick run.
+
+```{python python-6}
+from pathlib import Path
+import inspect
+import sys
+
+import pandas as pd
+
+PROJECT_ROOT = Path.cwd().resolve()
+if PROJECT_ROOT.name == "notebooks":
+    PROJECT_ROOT = PROJECT_ROOT.parent
+
+sys.path.insert(0, str(PROJECT_ROOT / "notebooks" / "lib"))
+
+from coralhydro2k_calibration import (  # noqa: E402
+    get_project_paths,
+    run_proxy_calibration_workflow,
+    run_proxy_inventory_workflow,
+)
+
+# Set DOWNLOAD_ERSSTV6 = False after the NetCDF exists locally.
+DOWNLOAD_ERSSTV6 = False
+RUN_BAYESIAN = True
+BAYESIAN_DRAWS = 3000
+BAYESIAN_TUNE = 1000
+BAYESIAN_CHAINS = 4
+BAYESIAN_TARGET_ACCEPT = 0.95
+
+paths = get_project_paths(PROJECT_ROOT)
+ersstv6_file = PROJECT_ROOT / "data" / "raw" / "ersstv6" / "sst.mnmean.nc"
+
+print("Project root:", PROJECT_ROOT)
+print("ERSSTv6 file:", ersstv6_file)
+print("ERSSTv6 exists:", ersstv6_file.exists())
+```
+
+## Validation
+
+Ensure the proxy inventory exists. Optionally download ERSSTv6 before fitting calibrations.
+
+```{python python-8}
+
+if DOWNLOAD_ERSSTV6 or not paths.proxy_inventory_csv.exists():
+    inventory_kwargs = {
+        "include_optional_serializations": True,
+        "download_ersstv6": DOWNLOAD_ERSSTV6,
+    }
+
+    inventory_signature = inspect.signature(run_proxy_inventory_workflow)
+    inventory_kwargs = {
+        key: value
+        for key, value in inventory_kwargs.items()
+        if key in inventory_signature.parameters
+    }
+
+    paths = run_proxy_inventory_workflow(
+        PROJECT_ROOT,
+        **inventory_kwargs,
+    )
+
+if not paths.proxy_inventory_csv.exists():
+    raise FileNotFoundError(
+        "Run notebook 03 or the proxy inventory CLI before calibration."
+    )
+
+if not ersstv6_file.exists():
+    raise FileNotFoundError(
+        f"Missing ERSSTv6 file: {ersstv6_file}. "
+        "Place the NetCDF there or set DOWNLOAD_ERSSTV6 = True."
+    )
+  
+```
+
+
+
+## Importing Data
+
+Read the proxy inventory and match table. Calibration only proceeds if the ERSSTv6 raw file exists.
+
+```{python python-10}
+inventory = pd.read_csv(paths.proxy_inventory_csv)
+match_table = pd.read_csv(paths.proxy_sst_match_csv)
+
+print(inventory.head())
+print(match_table.head())
+```
+
+## Run Calibration
+
+Run calibration if ERSSTv6 is available. Otherwise, write a blocked QA message and leave calibration tables untouched.
+
+```{python python-12}
+calibration_kwargs = {
+    "run_bayesian": RUN_BAYESIAN,
+    "bayesian_draws": BAYESIAN_DRAWS,
+    "bayesian_tune": BAYESIAN_TUNE,
+    "bayesian_chains": BAYESIAN_CHAINS,
+    "bayesian_target_accept": BAYESIAN_TARGET_ACCEPT,
+    "sst_path": ersstv6_file,
+    "write_publication_outputs": True,
+}
+
+calibration_signature = inspect.signature(run_proxy_calibration_workflow)
+calibration_kwargs = {
+    key: value
+    for key, value in calibration_kwargs.items()
+    if key in calibration_signature.parameters
+}
+
+print("Calibration arguments passed to helper:")
+print(calibration_kwargs)
+
+paths = run_proxy_calibration_workflow(
+    PROJECT_ROOT,
+    **calibration_kwargs,
+)
+```
+
+## Inspect Data
+
+Inspect calibration outputs when present.
+
+```{python python-14}
+if paths.proxy_calibration_ols_csv.exists():
+    ols = pd.read_csv(paths.proxy_calibration_ols_csv)
+    print("OLS rows:", len(ols))
+    print(ols.head())
+else:
+    print("OLS calibration table has not been written yet.")
+
+if paths.proxy_calibration_wls_csv.exists():
+    wls = pd.read_csv(paths.proxy_calibration_wls_csv)
+    print("WLS rows:", len(wls))
+    print(wls.head())
+else:
+    print("WLS calibration table has not been written yet.")
+
+if paths.proxy_calibration_bayesian_csv.exists():
+    bayesian = pd.read_csv(paths.proxy_calibration_bayesian_csv)
+    print("Bayesian rows:", len(bayesian))
+    print(bayesian.head())
+else:
+    print("Bayesian calibration table has not been written yet.")
+```
+
+## QA
+
+Read calibration QA. Blocked status means required ERSSTv6 raw data or eligible calibration pairs are missing.
+
+```{python python-16}
+calibration_qa = pd.read_csv(paths.proxy_calibration_qa_csv)
+print(calibration_qa)
+
+bayes_rows = 0
+if paths.proxy_calibration_bayesian_csv.exists():
+    bayes_rows = len(pd.read_csv(paths.proxy_calibration_bayesian_csv))
+
+if RUN_BAYESIAN and bayes_rows == 0:
+    raise RuntimeError(
+        "RUN_BAYESIAN is True, but the Bayesian output table has zero rows. "
+        "Read coralhydro2k_proxy_calibration_qa.csv, especially the bayesian_calibrations row, "
+        "and confirm that the helper is not catching a PyMC/ArviZ/PyTensor error internally."
+    )
+```
+
+## Export Clean Data
+
+Calibration tables and QA logs are exported by the helper functions. Review the paths below for the current run.
+
+```{python python-18}
+for output in [
+    paths.proxy_calibration_ols_csv,
+    paths.proxy_calibration_wls_csv,
+    paths.proxy_calibration_bayesian_csv,
+    paths.proxy_calibration_qa_csv,
+]:
+    print(output)
+```

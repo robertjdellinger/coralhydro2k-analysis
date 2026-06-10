@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>CoralHydro2k Sr/Ca-SST Calibration Screening Report</title>
+<style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; line-height: 1.55; color: #202124; margin: 2.2rem auto; max-width: 1040px; padding: 0 1.2rem; }
+    h1, h2, h3 { line-height: 1.25; }
+    h1 { font-size: 2rem; margin-bottom: 0.25rem; }
+    h2 { margin-top: 2rem; border-bottom: 1px solid #ddd; padding-bottom: 0.25rem; }
+    .meta { color: #555; margin-top: 0; }
+    .callout { border-left: 4px solid #2f7d4f; background: #f4faf6; padding: 0.85rem 1rem; }
+    .warning { border-left-color: #c9862b; background: #fff8ef; }
+    img { max-width: 100%; height: auto; border: 1px solid #e0e0e0; }
+    table { border-collapse: collapse; width: 100%; font-size: 0.88rem; margin: 1rem 0; }
+    th, td { border: 1px solid #ddd; padding: 0.4rem 0.5rem; text-align: left; vertical-align: top; }
+    th { background: #f2f2f2; }
+    code { background: #f5f5f5; padding: 0.1rem 0.25rem; }
+    .caption { color: #555; font-size: 0.9rem; margin-top: 0.35rem; }
+    </style>
+</head>
+<body>
+<h1>CoralHydro2k Sr/Ca-SST Calibration Screening Report</h1>
+<p class="meta">Name: Robert J. Dellinger | Rendered date: 2026-06-10</p>
+
+<h2>Objective</h2>
+<p>This report summarizes the final record-level CoralHydro2k Sr/Ca-SST screening workflow. It identifies Sr/Ca-bearing records suitable for posterior SST ensemble output after Bayesian diagnostic checks and a local ERSSTv6 posterior-inversion screen. It is not a claim that all CoralHydro2k coral proxies are direct SST reconstructions.</p>
+
+<h2>Source</h2>
+<p>The canonical proxy source is Walter et al. (2022), <em>NOAA/WDS Paleoclimatology - CoralHydro2k Database (Common Era coral d18O and Sr/Ca data compilation)</em>, DOI <a href="https://doi.org/10.25921/yp94-v135">10.25921/yp94-v135</a>, version 1.0.0. The database is described by Walter et al. (2023), Earth System Science Data, DOI <a href="https://doi.org/10.5194/essd-15-2081-2023">10.5194/essd-15-2081-2023</a>. The SST source is NOAA ERSSTv6 following the nearest-grid diagnostic approach used by Walter et al. (2023).</p>
+
+<h2>Methods</h2>
+<p>Records are inventoried from the official CoralHydro2k proxy serialization and classified as Sr/Ca-only, coral d18O-only, or paired Sr/Ca-d18O. Direct calibration is restricted to Sr/Ca-bearing records. Coral d18O-only records remain hydrologic or proxy-system modeling targets because coral d18O reflects both temperature and seawater d18O.</p>
+<p>For each eligible Sr/Ca record, the workflow extracts local monthly ERSSTv6 from the nearest 2-degree grid cell, aligns proxy and SST observations, and fits OLS where the Sr/Ca-SST diagnostic relationship is negative. WLS is only reported when documented uncertainty fields justify weighting. Bayesian calibration uses PyMC with standardized SST predictors, four chains, 4000 draws, 2000 tuning iterations, target_accept=0.95, and fixed random seed 20260609.</p>
+<p>Final posterior SST ensembles require two gates: Bayesian diagnostics must pass zero divergences, Rhat <= 1.01, bulk ESS >= 400, and tail ESS >= 400; the posterior SST inversion must also remain within a local ERSSTv6 screen so numerically stable sampler output does not become an implausible reconstruction.</p>
+
+<h2>Results</h2>
+<div class="callout">
+<p><strong>Final retained posterior ensemble records:</strong> 0.0 of 89.0 Sr/Ca-bearing candidates.</p>
+<p><strong>Bayesian diagnostics:</strong> 0.0 of 0.0 fitted records passed, with total divergences = 0.0, max Rhat = nan, min bulk ESS = nan, and min tail ESS = nan.</p>
+</div>
+<p><img src="../figures/coralhydro2k_proxy_publication_summary.png" alt="CoralHydro2k Sr/Ca-SST publication summary figure"></p>
+<p class="caption">Figure 1. Record-level calibration funnel, spatial screening status, OLS skill distribution, and posterior SST interval summaries for retained records.</p>
+<p><img src="../figures/coralhydro2k_proxy_posterior_sst_examples.png" alt="Example CoralHydro2k posterior SST traces"></p>
+<p class="caption">Figure 2. Example posterior SST ensemble traces from the retained reconstruction output.</p>
+
+<h2>Summary Metrics</h2>
+<table>
+<thead><tr>
+<th>metric</th>
+<th>value</th>
+<th>status</th>
+<th>interpretation</th>
+</tr></thead><tbody>
+<tr>
+<td>paired_srca_d18o_records</td>
+<td>54</td>
+<td>source_check</td>
+<td>Published paired Sr/Ca-d18O proxy records in the canonical CoralHydro2k inventory.</td>
+</tr>
+<tr>
+<td>srca_only_records</td>
+<td>46</td>
+<td>source_check</td>
+<td>Published unpaired Sr/Ca proxy records in the canonical CoralHydro2k inventory.</td>
+</tr>
+<tr>
+<td>d18o_only_records</td>
+<td>79</td>
+<td>source_check</td>
+<td>Coral d18O-only records are not direct SST calibration records in this workflow.</td>
+</tr>
+<tr>
+<td>candidate_calibration_records</td>
+<td>89</td>
+<td>screening</td>
+<td>Sr/Ca-bearing records matched to ERSSTv6 before model-quality filtering.</td>
+</tr>
+<tr>
+<td>ols_calibration_records</td>
+<td>82</td>
+<td>screening</td>
+<td>Records passing the negative Sr/Ca-SST diagnostic and OLS fitting step.</td>
+</tr>
+<tr>
+<td>wls_calibration_records</td>
+<td>5</td>
+<td>documented_uncertainty_only</td>
+<td>WLS is limited to records with documented uncertainty inputs; none are invented.</td>
+</tr>
+<tr>
+<td>bayesian_fit_records</td>
+<td>0</td>
+<td>diagnostic_gate</td>
+<td>Record-level PyMC calibrations fit with standardized ERSSTv6 predictors.</td>
+</tr>
+<tr>
+<td>bayesian_diagnostic_pass_records</td>
+<td>0</td>
+<td>pass</td>
+<td>Rows passing divergences, Rhat, bulk ESS, and tail ESS criteria.</td>
+</tr>
+<tr>
+<td>bayesian_total_divergences</td>
+<td>0</td>
+<td>pass</td>
+<td>Total NUTS divergences across retained Bayesian calibration rows.</td>
+</tr>
+<tr>
+<td>bayesian_max_rhat</td>
+<td></td>
+<td>review</td>
+<td>Maximum Rhat across Bayesian calibration parameters.</td>
+</tr>
+<tr>
+<td>bayesian_min_bulk_ess</td>
+<td></td>
+<td>review</td>
+<td>Minimum bulk effective sample size across Bayesian calibration parameters.</td>
+</tr>
+<tr>
+<td>bayesian_min_tail_ess</td>
+<td></td>
+<td>review</td>
+<td>Minimum tail effective sample size across Bayesian calibration parameters.</td>
+</tr>
+<tr>
+<td>reconstruction_screen_pass_records</td>
+<td>0</td>
+<td>pass</td>
+<td>Records passing the local ERSSTv6 posterior-SST inversion screen.</td>
+</tr>
+<tr>
+<td>reconstruction_screen_failed_records</td>
+<td>0</td>
+<td>excluded</td>
+<td>Clean-sampler records excluded because posterior SST inversion was unstable or outside the local SST context.</td>
+</tr>
+<tr>
+<td>final_reconstruction_records</td>
+<td>0</td>
+<td>final_screened</td>
+<td>Records included in posterior SST ensemble outputs after all gates.</td>
+</tr>
+<tr>
+<td>reconstruction_summary_records</td>
+<td>0</td>
+<td>pass</td>
+<td>Rows written to the final reconstruction summary table.</td>
+</tr>
+<tr>
+<td>qa_checks_passed</td>
+<td>8</td>
+<td>review</td>
+<td>Calibration QA checks passing in the current run.</td>
+</tr>
+</tbody></table>
+
+<h2>Excluded After Reconstruction Screen</h2>
+<p class="callout warning">These rows sampled cleanly under NUTS but were excluded from posterior SST ensemble output because the inverse Sr/Ca-to-SST transformation produced posterior SST intervals outside the local ERSSTv6 screen.</p>
+<table>
+<thead><tr>
+<th>record_id</th>
+<th>record_class</th>
+<th>site_name</th>
+<th>species</th>
+<th>ols_r2</th>
+<th>reconstruction_failure_reason</th>
+</tr></thead><tbody>
+</tbody></table>
+
+<h2>Retained Reconstruction Summary</h2>
+<table>
+<thead><tr>
+<th>record_id</th>
+<th>record_class</th>
+<th>site_name</th>
+<th>species</th>
+<th>n_observations</th>
+<th>year_start</th>
+<th>year_end</th>
+<th>posterior_sst_mean</th>
+<th>posterior_sst_p025</th>
+<th>posterior_sst_p975</th>
+</tr></thead><tbody>
+</tbody></table>
+
+<h2>QA</h2>
+<table>
+<thead><tr>
+<th>check</th>
+<th>status</th>
+<th>detail</th>
+</tr></thead><tbody>
+<tr>
+<td>calibration_dataset_written</td>
+<td>pass</td>
+<td>Wrote 31484 Sr/Ca-ERSSTv6 paired observations.</td>
+</tr>
+<tr>
+<td>d18o_only_direct_sst_calibration</td>
+<td>pass</td>
+<td>Only Sr/Ca-bearing records are included in the calibration dataset.</td>
+</tr>
+<tr>
+<td>negative_srca_sst_relationship_gate</td>
+<td>pass</td>
+<td>Skipped 7 Sr/Ca records with non-negative or undefined Sr/Ca-SST diagnostics before model fitting.</td>
+</tr>
+<tr>
+<td>ols_calibrations_written</td>
+<td>pass</td>
+<td>Wrote 82 OLS calibration rows.</td>
+</tr>
+<tr>
+<td>wls_calibrations_documented_uncertainty_only</td>
+<td>pass</td>
+<td>Wrote 5 WLS rows only where uncertainty columns were present.</td>
+</tr>
+<tr>
+<td>bayesian_calibrations</td>
+<td>blocked_missing_dependency</td>
+<td>Wrote 0 Bayesian calibration rows. Dependency status: No module named &#x27;arviz&#x27;. Existing table preserved: True. Runtime errors: </td>
+</tr>
+<tr>
+<td>calibration_status_table_written</td>
+<td>pass</td>
+<td>Wrote calibration status table: /Users/rjdellinger/Downloads/FINAL_PROJECT/outputs/tables/coralhydro2k_proxy_calibration_status.csv</td>
+</tr>
+<tr>
+<td>posterior_sst_reconstruction_filter</td>
+<td>pass</td>
+<td>Posterior SST ensemble was generated only for 0 records passing Bayesian diagnostics and the local ERSSTv6 reconstruction screen.</td>
+</tr>
+<tr>
+<td>validation_split_unit</td>
+<td>pass</td>
+<td>Validation metadata are record-level blocks, not random row splits.</td>
+</tr>
+</tbody></table>
+
+<h2>Interpretation Limits</h2>
+<p>This output is a defensible record-level screening and calibration product. It should be cited as a workflow identifying Sr/Ca records appropriate for posterior SST ensemble output, not as a final Common Era SST reconstruction for all CoralHydro2k records. Records excluded by the reconstruction screen may still be useful for site-specific review, paired Sr/Ca-d18O interpretation, or proxy-system modeling.</p>
+</body>
+</html>

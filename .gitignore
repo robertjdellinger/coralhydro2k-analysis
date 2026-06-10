@@ -1,0 +1,20 @@
+# Do not track data products or raw downloaded files
+data/
+
+# Local macOS files
+.DS_Store
+
+# R local/session files
+.Rhistory
+.RData
+.Rproj.user/
+
+# Python local/cache files
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+.venv/
+.env/
+
+# Large/cache artifacts
+.cache/

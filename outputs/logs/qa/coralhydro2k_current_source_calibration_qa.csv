@@ -1,0 +1,4 @@
+check,status,detail
+canonical_source_is_proxy_database,pass,Canonical proxy inventory path: /Users/rjdellinger/Downloads/FINAL_PROJECT/data/processed/coralhydro2k_proxy/coralhydro2k_proxy_record_inventory.csv
+seawater_source_is_supporting_context,pass,"The Atwood et al. 2026 seawater database is separate supporting context, not the Sr/Ca proxy database."
+d18o_direct_sst_gate,pass,d18O-only records are not flagged for direct SST calibration.

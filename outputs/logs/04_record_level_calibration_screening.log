@@ -1,0 +1,24 @@
+
+
+processing file: 04_record_level_calibration_screening.Rmd
+1/16            
+2/16 [setup]    
+3/16            
+4/16 [python-6] 
+5/16            
+6/16 [python-8] 
+7/16            
+8/16 [python-10]
+9/16            
+10/16 [python-12]
+11/16            
+12/16 [python-14]
+13/16            
+14/16 [python-16]
+15/16            
+16/16 [python-18]
+output file: 04_record_level_calibration_screening.knit.md
+
+/opt/homebrew/bin/pandoc +RTS -K512m -RTS 04_record_level_calibration_screening.knit.md --to html4 --from markdown+autolink_bare_uris+tex_math_single_backslash --output /Users/rjdellinger/Downloads/FINAL_PROJECT/outputs/reports/04_record_level_calibration_screening.html --lua-filter /opt/homebrew/lib/R/4.5/site-library/rmarkdown/rmarkdown/lua/pagebreak.lua --lua-filter /opt/homebrew/lib/R/4.5/site-library/rmarkdown/rmarkdown/lua/latex-div.lua --lua-filter /opt/homebrew/lib/R/4.5/site-library/rmarkdown/rmarkdown/lua/table-classes.lua --embed-resources --standalone --variable bs3=TRUE --section-divs --table-of-contents --toc-depth 3 --variable toc_float=1 --variable toc_selectors=h1,h2,h3 --variable toc_collapsed=1 --variable toc_smooth_scroll=1 --variable toc_print=1 --template /opt/homebrew/lib/R/4.5/site-library/rmarkdown/rmd/h/default.html --syntax-highlighting tango --variable theme=lumen --mathjax --variable 'mathjax-url=https://mathjax.rstudio.com/latest/MathJax.js?config=TeX-AMS-MML_HTMLorMML' --include-in-header /var/folders/4r/5t51nhjj4z3b61rfkg7flmn00000gn/T//RtmpPZoEPS/rmarkdown-str80103448c87f.html --variable code_folding=show --variable code_menu=1 --citeproc 
+
+Output created: outputs/reports/04_record_level_calibration_screening.html

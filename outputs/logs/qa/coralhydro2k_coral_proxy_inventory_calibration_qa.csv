@@ -1,0 +1,3 @@
+check,status,detail
+coral_proxy_inventory_present,pass,Proxy inventory path: /Users/rjdellinger/Downloads/FINAL_PROJECT/data/processed/coralhydro2k_proxy/coralhydro2k_proxy_record_inventory.csv
+coral_proxy_classification_present,pass,Proxy classification path: /Users/rjdellinger/Downloads/FINAL_PROJECT/outputs/tables/coralhydro2k_proxy_record_classification.csv

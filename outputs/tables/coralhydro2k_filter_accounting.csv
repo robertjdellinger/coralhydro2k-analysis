@@ -1,0 +1,4 @@
+dataset_stage,n_records,n_removed_relative_to_raw
+Raw NOAA/NCEI data table,18598,0
+Standardized table after structural cleaning,18598,0
+Records with both numeric seawater d18O and numeric salinity,16096,2502
